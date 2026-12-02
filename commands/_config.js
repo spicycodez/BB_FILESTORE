@@ -1,0 +1,252 @@
+/*CMD
+command: /config
+help: Internal — ALL bot configuration lives here. Edit the CONFIG block, Git Import, done. Auto-applies on every /start.
+need_reply: false
+CMD*/
+
+/**
+ * /config — THE configuration file. There is NO /set, /setphoto, /setup,
+ * /admin or Properties-screen setup anywhere in this bot: everything is
+ * configured HERE, in code.
+ *
+ * V2 CHANGES (vs V1):
+ *   - 4 Force Join channels are PRE-SET as placeholders, all pointing to
+ *     https://t.me/SpIcYxNeTwOrK — replace each entry with your own
+ *     channel/group when ready.
+ *   - OWNER_TEXT and SUPPORT_TEXT are GONE. The Owner and Support buttons
+ *     on the /start menu are now DIRECT URL buttons (OWNER_URL / SUPPORT_URL),
+ *     so tapping them opens the link immediately — no in-bot screen, no text.
+ *
+ * HOW TO CONFIGURE THE BOT
+ *   1. Edit the CONFIG block below (your Telegram ID, storage channel,
+ *      bot username, Force Join channels, photos, texts, OWNER_URL,
+ *      SUPPORT_URL…).
+ *   2. Commit + push to GitHub.
+ *   3. In the Bots.Business app: Tools → Git Sync → Import from Git.
+ *   4. Send /start — the new configuration is applied automatically.
+ *
+ * The CONFIG object is diffed against the last applied version on every
+ * /start, so property writes only happen when something actually changed.
+ *
+ * After applying, this command continues the /start flow: it routes the
+ * deep-link payload (file delivery or gated pending delivery) and
+ * schedules /fj_check — which renders the Force Join interface or the
+ * Main Welcome. A manual /config (typed by the owner) only re-applies
+ * the configuration and does nothing else.
+ */
+
+// ==================================================================
+// ==================  CONFIG — EDIT EVERYTHING HERE  ===============
+// ==================================================================
+
+var CONFIG = {
+
+  // ---------------------------------------------------------------
+  // REQUIRED — the bot will not fully work without these three.
+  // ---------------------------------------------------------------
+
+  // Your Telegram numeric ID (NOT your @username).
+  // Message @userinfobot to see it. This ID owns the bot: only it can
+  // use /broadcast. Example: 123456789
+  OWNER_ID: 7581938684,
+
+  // Private storage channel where uploaded files are copied.
+  // The BOT must be an ADMIN (post messages) in this channel!
+  // Public channel:  "@channelusername"   Private: "-1001234567890"
+  STORAGE_CHANNEL: "-1005945434703",
+
+  // Your bot's username WITHOUT @ (from @BotFather).
+  // Used to build shareable links: https://t.me/ThisBot?start=ID
+  BOT_USERNAME: "BOT_BUSINESS_DEMO_BOT",
+
+  // ---------------------------------------------------------------
+  // OPTIONAL — Force Join gate shown by /start until the user has
+  // joined every channel listed here. Leave [] to disable the gate.
+  // The BOT must be an ADMIN in every channel listed here!
+  //   id    : "@username" or "-100…" id
+  //   title : button label
+  //   url   : optional custom join link — needed for PRIVATE channels
+  //           (e.g. "https://t.me/+AbCdEf…"). Public channels may omit
+  //           it; "https://t.me/username" is derived automatically.
+  //
+  // V2 ships 4 PLACEHOLDER entries — all pointing to the same channel
+  // (https://t.me/SpIcYxNeTwOrK). Replace each one with your own
+  // channel/group. The bot will verify membership for every entry, so
+  // duplicates are fine as a starting point.
+  // ---------------------------------------------------------------
+  FORCE_JOIN_CHANNELS: [
+    { id: "@SpIcYxNeTwOrK", title: "Channel 1", url: "https://t.me/SpIcYxNeTwOrK" },
+    { id: "@SpIcYxNeTwOrK", title: "Channel 2", url: "https://t.me/SpIcYxNeTwOrK" },
+    { id: "@SpIcYxNeTwOrK", title: "Channel 3", url: "https://t.me/SpIcYxNeTwOrK" },
+    { id: "@SpIcYxNeTwOrK", title: "Channel 4", url: "https://t.me/SpIcYxNeTwOrK" }
+  ],
+
+  // Force Join interface photo: direct image URL ("https://…/pic.jpg")
+  // or a Telegram file_id. Leave "" for no photo.
+  FJ_PHOTO: "",
+
+  // Force Join message (HTML). The remaining-channel list is appended
+  // automatically. "" = built-in default.
+  FJ_TEXT: "ᴊᴏɪɴ ɢʀᴏᴜᴘꜱ",
+
+  // Verification success message — sent as a SEPARATE message when the
+  // user has joined everything and presses Verify. "" = built-in default.
+  VERIFIED_TEXT: "ᴠᴇʀɪꜰɪᴇᴅ",
+
+  // ---------------------------------------------------------------
+  // OPTIONAL — Main Welcome interface (shown after the gate passes).
+  // ---------------------------------------------------------------
+
+  // Welcome photo: image URL or Telegram file_id. "" = no photo.
+  WELCOME_PHOTO: "",
+
+  // Welcome message (HTML, caption if a photo is set — keep it under
+  // 1000 characters when a photo is used). "" = built-in default.
+  WELCOME_TEXT: "ʜᴇʏᴀᴀ ɪ ᴀᴍ ꜱᴛᴏʀɪɴɢ ʙᴏᴛ",
+
+  // "Upload Files" screen text (HTML). "" = built-in default.
+  UPLOAD_TEXT: "ꜱᴇɴᴛ ꜰɪʟᴇꜱ",
+
+  // "Help" screen text (HTML). "" = built-in default.
+  HELP_TEXT: "ᴛʜɪꜱ ɪꜱ ʜᴇʟᴘ",
+
+  // ---------------------------------------------------------------
+  // V2 NEW — Owner & Support are DIRECT URL buttons on the /start menu.
+  // Tapping them opens the URL immediately — no in-bot text screen, no
+  // OWNER_TEXT / SUPPORT_TEXT. Replace with your own contact / support
+  // channel link. Leave "" to hide the button entirely.
+  // ---------------------------------------------------------------
+  OWNER_URL:   "https://t.me/SpIcYxNeTwOrK",
+  SUPPORT_URL: "https://t.me/SpIcYxNeTwOrK",
+
+  // ---------------------------------------------------------------
+  // OPTIONAL — behaviour switches.
+  // ---------------------------------------------------------------
+
+  // true  (default): media sent without pressing ⬆️ Upload Files is
+  //                  stored anyway.  false: only after Upload Files.
+  AUTO_STORE: true,
+
+  // true  (default): file links require the Force Join pass first —
+  //                  the file is delivered automatically after Verify.
+  // false: links work for everyone immediately.
+  GATE_LINKS: true,
+
+  // Inline keyboard rows attached to EVERY broadcast copy, e.g.
+  // [ [ { text: "Visit Site", url: "https://example.com" } ] ]
+  // Leave null for no buttons.
+  BROADCAST_BUTTONS: null
+};
+
+// ==================================================================
+// ===============  END OF CONFIG — DO NOT EDIT BELOW  ==============
+// ==================================================================
+
+// ------------------------------------------------------------------
+// Apply configuration (only when it changed)
+// ------------------------------------------------------------------
+var stamp = JSON.stringify(CONFIG);
+
+if (Bot.getProp("cfg_config_json", "") !== stamp) {
+
+  Bot.setProp("cfg_owner_id", String(CONFIG.OWNER_ID || ""));
+
+  var storageCh = String(CONFIG.STORAGE_CHANNEL || "").trim();
+  if (storageCh && storageCh.charAt(0) !== "@" && storageCh.charAt(0) !== "-") {
+    // Owner typo tolerance: accept a bare channel id and keep going.
+    storageCh = "@" + storageCh;
+  }
+  Bot.setProp("cfg_storage_channel", storageCh || null);
+
+  var botUname = String(CONFIG.BOT_USERNAME || "").trim().replace(/^@/, "");
+  Bot.setProp("cfg_bot_username", botUname || null);
+
+  Bot.setProp("cfg_fj_channels",
+    Array.isArray(CONFIG.FORCE_JOIN_CHANNELS) ? CONFIG.FORCE_JOIN_CHANNELS : []);
+
+  Bot.setProp("cfg_fj_photo", String(CONFIG.FJ_PHOTO || "").trim() || null);
+
+  // V2: text keys no longer include owner_text / support_text — those
+  // sections are gone (Owner and Support are URL buttons now).
+  var textKeys = [
+    "fj_text", "verified_text", "welcome_text", "upload_text", "help_text"
+  ];
+  var textVals = {
+    fj_text: CONFIG.FJ_TEXT,
+    verified_text: CONFIG.VERIFIED_TEXT,
+    welcome_text: CONFIG.WELCOME_TEXT,
+    upload_text: CONFIG.UPLOAD_TEXT,
+    help_text: CONFIG.HELP_TEXT
+  };
+  for (var t = 0; t < textKeys.length; t++) {
+    var val = String(textVals[textKeys[t]] || "").trim();
+    Bot.setProp("cfg_" + textKeys[t], val || null);
+  }
+
+  // V2 NEW: direct URL buttons on the main menu.
+  Bot.setProp("cfg_owner_url",   String(CONFIG.OWNER_URL   || "").trim() || null);
+  Bot.setProp("cfg_support_url", String(CONFIG.SUPPORT_URL || "").trim() || null);
+
+  // V2: clear any stale owner_text / support_text from a V1 import so
+  // nothing in the bot reads back the old values by mistake.
+  Bot.setProp("cfg_owner_text",   null);
+  Bot.setProp("cfg_support_text", null);
+
+  Bot.setProp("cfg_bcast_buttons",
+    (Array.isArray(CONFIG.BROADCAST_BUTTONS) && CONFIG.BROADCAST_BUTTONS.length)
+      ? CONFIG.BROADCAST_BUTTONS : null);
+
+  Bot.setProp("cfg_auto_store", { enabled: CONFIG.AUTO_STORE !== false });
+  Bot.setProp("cfg_gate_links", { enabled: CONFIG.GATE_LINKS !== false });
+
+  Bot.setProp("cfg_config_json", stamp, "json");
+}
+
+// ------------------------------------------------------------------
+// Continue the /start flow (only when invoked from the /start stub)
+// ------------------------------------------------------------------
+var o = options || {};
+
+if (!o.tid) { return; } // manual /config — configuration applied, done
+
+var payload = String(o.payload || "").trim();
+
+// Legacy "pvt" payload and malformed payloads are ignored (PRD: the
+// only entry command is /start; there are no alternative start paths).
+if (payload && payload.toLowerCase() !== "pvt" &&
+    /^[A-Za-z0-9_-]{1,64}$/.test(payload)) {
+
+  var fileId = payload.toUpperCase();
+
+  var chans = Bot.getProp("cfg_fj_channels", []);
+  var gate  = Bot.getProp("cfg_gate_links", { enabled: true });
+
+  if (chans.length > 0 && gate.enabled !== false) {
+    // Gate applies: remember the file and deliver it automatically
+    // right after a successful verification (/fj_render does it).
+    Bot.setProp({
+      name: "u_pend_deliv",
+      value: { id: fileId },
+      type: "json",
+      user_telegramid: o.tid
+    });
+  } else {
+    // No gate: deliver immediately (scheduled = fresh execution chain).
+    Bot.run({
+      command: "/get_files",
+      run_after: 1,
+      user_telegramid: o.tid,
+      options: { id: fileId, dest: o.chat_id }
+    });
+    return;
+  }
+}
+
+// Plain /start (or gated payload) — fresh membership check. /fj_render
+// decides: Force Join interface (only un-joined channels) or Main Welcome.
+Bot.run({
+  command: "/fj_check",
+  run_after: 1,
+  label: "fjr:" + o.tid,
+  options: { tid: o.tid, chat_id: o.chat_id, phase: "start" }
+});

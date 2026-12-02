@@ -1,0 +1,113 @@
+/*CMD
+command: /get_files
+help: Internal — deliver stored content for a unique ID (single or batch)
+need_reply: false
+CMD*/
+
+/**
+ * /get_files — internal. Two callers:
+ *   - /start with a deep-link payload (gate off): Bot.runCommand
+ *     ("/get_files", {id, dest})
+ *   - /fj_render after a successful verification (pending delivery):
+ *     Bot.run({command, user_telegramid, options: {id, dest}})
+ *
+ * options: { id, dest } (dest falls back to the current chat).
+ *
+ * Delivery is done with copyMessage — the user receives the ORIGINAL
+ * media (photo/video/document/...) without any "Forwarded from" label.
+ * Batches are delivered in the stored (original) order.
+ */
+
+var id = String((options && options.id) || params || "").trim().toUpperCase();
+var dest = (options && options.dest) || (chat && chat.chatid) ||
+           (user && user.telegramid);
+
+if (!dest) { return; }
+
+// ------------------------------------------------------------------
+// Validate the ID (defense against crafted payloads)
+// ------------------------------------------------------------------
+if (!id || !/^[A-Z0-9]{5,8}$/.test(id)) {
+  Api.sendMessage({
+    chat_id: dest,
+    text: "🔗 <b>ɪɴᴠᴀʟɪᴅ ꜰɪʟᴇ ʟɪɴᴋ.</b>\n\nᴛʜᴇ ɪᴅ ʟᴏᴏᴋꜱ ᴍᴀʟꜰᴏʀᴍᴇᴅ. ᴀꜱᴋ ꜰᴏʀ ᴀ ꜰʀᴇꜱʜ ʟɪɴᴋ.",
+    parse_mode: "HTML",
+    on_error: "/sys_ignore"
+  });
+  return;
+}
+
+var storage = Bot.getProp("cfg_storage_channel", "");
+if (!storage) {
+  Api.sendMessage({
+    chat_id: dest,
+    text: "⚙️ ꜱᴛᴏʀᴀɢᴇ ɪꜱ ɴᴏᴛ ᴄᴏɴꜰɪɢᴜʀᴇᴅ ʏᴇᴛ. ᴛʜᴇ ʙᴏᴛ ᴏᴡɴᴇʀ ᴍᴜꜱᴛ ᴄᴏᴍᴘʟᴇᴛᴇ ꜱᴇᴛᴜᴘ.",
+    on_error: "/sys_ignore"
+  });
+  return;
+}
+
+var rec = Bot.getProp("fs_idx:" + id, null);
+if (!rec || !Array.isArray(rec.m) || !rec.m.length) {
+  Api.sendMessage({
+    chat_id: dest,
+    text: "🔗 <b>ʟɪɴᴋ ɴᴏᴛ ꜰᴏᴜɴᴅ.</b>\n\nᴛʜɪꜱ ꜰɪʟᴇ ʟɪɴᴋ ɪꜱ ɪɴᴠᴀʟɪᴅ, ᴇxᴘɪʀᴇᴅ, ᴏʀ ᴡᴀꜱ ʀᴇᴍᴏᴠᴇᴅ ʙʏ ᴛʜᴇ ᴏᴡɴᴇʀ.",
+    parse_mode: "HTML",
+    on_error: "/sys_ignore"
+  });
+  return;
+}
+
+// ------------------------------------------------------------------
+// Stats + bookkeeping (best effort)
+// ------------------------------------------------------------------
+rec.dl = (rec.dl || 0) + 1;
+Bot.setProp({
+  name: "fs_idx:" + id,
+  value: rec,
+  type: "json",
+  list: "fs_index"
+});
+
+try {
+  var dl = Bot.getProp("fs_dl", { n: 0 });
+  dl.n = (dl.n || 0) + 1;
+  Bot.setProp("fs_dl", dl, "json");
+} catch (eStat) { /* ignore */ }
+
+if (user) {
+  // Delivery complete — clear any pending delivery from the gate flow.
+  Bot.setProp({ name: "u_pend_deliv", value: null, type: "json", user_telegramid: user.telegramid });
+}
+
+// ------------------------------------------------------------------
+// Deliver
+// ------------------------------------------------------------------
+if (rec.t === "batch") {
+  var total = Math.min(rec.m.length, 100); // safety cap
+  Api.sendMessage({
+    chat_id: dest,
+    text: "📦 <b>ʙᴀᴛᴄʜ ᴏꜰ " + rec.n + " ꜰɪʟᴇ(ꜱ)</b>\n" +
+          "🆔 ɪᴅ: <code>" + id + "</code>\n" +
+          "⬇️ ᴅᴇʟɪᴠᴇʀɪɴɢ ɪɴ ᴛʜᴇ ᴏʀɪɢɪɴᴀʟ ᴏʀᴅᴇʀ…",
+    parse_mode: "HTML",
+    on_error: "/sys_ignore"
+  });
+  for (var i = 0; i < total; i++) {
+    Api.copyMessage({
+      chat_id: dest,
+      from_chat_id: storage,
+      message_id: rec.m[i],
+      on_error: "/send_fail",
+      bb_options: { dest: dest, what: "ꜰɪʟᴇ " + (i + 1) + "/" + rec.n }
+    });
+  }
+} else {
+  Api.copyMessage({
+    chat_id: dest,
+    from_chat_id: storage,
+    message_id: rec.m[0],
+    on_error: "/send_fail",
+    bb_options: { dest: dest, what: "ᴛʜᴇ ꜰɪʟᴇ" }
+  });
+}
