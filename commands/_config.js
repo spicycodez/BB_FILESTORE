@@ -116,7 +116,7 @@ var CONFIG = {
   // OWNER_TEXT / SUPPORT_TEXT. Replace with your own contact / support
   // channel link. Leave "" to hide the button entirely.
   // ---------------------------------------------------------------
-  OWNER_URL:   "https://t.me/SpIcYxNeTwOrK",
+  OWNER_URL:   "https://t.me/FuckinRare",
   SUPPORT_URL: "https://t.me/SpIcYxNeTwOrK",
 
   // ---------------------------------------------------------------
