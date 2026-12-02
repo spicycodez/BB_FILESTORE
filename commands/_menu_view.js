@@ -60,19 +60,29 @@ var DEFAULT_HELP_TEXT =
 
 // V2: build the main keyboard dynamically. Owner and Support are URL
 // buttons (open the link directly). Empty URL = omit that button.
+// V2.1: wrapped in try/catch — fallback to a minimal hardcoded keyboard.
 function buildMainKb() {
-  var row1 = [
-    { text: "⬆️ ᴜᴘʟᴏᴀᴅ ꜰɪʟᴇꜱ", callback_data: "/menu_view upload" },
-    { text: "❓ ʜᴇʟᴘ",          callback_data: "/menu_view help" }
-  ];
-  var row2 = [];
-  var ownerUrl   = String(Bot.getProp("cfg_owner_url",   "") || "").trim();
-  var supportUrl = String(Bot.getProp("cfg_support_url", "") || "").trim();
-  if (ownerUrl)   { row2.push({ text: "👤 ᴏᴡɴᴇʀ",   url: ownerUrl }); }
-  if (supportUrl) { row2.push({ text: "💬 ꜱᴜᴘᴘᴏʀᴛ", url: supportUrl }); }
-  var kb = { inline_keyboard: [row1] };
-  if (row2.length) { kb.inline_keyboard.push(row2); }
-  return kb;
+  try {
+    var row1 = [
+      { text: "⬆️ ᴜᴘʟᴏᴀᴅ ꜰɪʟᴇꜱ", callback_data: "/menu_view upload" },
+      { text: "❓ ʜᴇʟᴘ",          callback_data: "/menu_view help" }
+    ];
+    var row2 = [];
+    var ownerUrl   = String(Bot.getProp("cfg_owner_url",   "") || "").trim();
+    var supportUrl = String(Bot.getProp("cfg_support_url", "") || "").trim();
+    if (ownerUrl)   { row2.push({ text: "👤 ᴏᴡɴᴇʀ",   url: ownerUrl }); }
+    if (supportUrl) { row2.push({ text: "💬 ꜱᴜᴘᴘᴏʀᴛ", url: supportUrl }); }
+    var kb = { inline_keyboard: [row1] };
+    if (row2.length) { kb.inline_keyboard.push(row2); }
+    return kb;
+  } catch (e) {
+    return { inline_keyboard: [
+      [
+        { text: "⬆️ ᴜᴘʟᴏᴀᴅ ꜰɪʟᴇꜱ", callback_data: "/menu_view upload" },
+        { text: "❓ ʜᴇʟᴘ",          callback_data: "/menu_view help" }
+      ]
+    ]};
+  }
 }
 var BACK_KB = { inline_keyboard: [
   [{ text: "🏠 ᴍᴀɪɴ ᴍᴇɴᴜ", callback_data: "/menu_view home" }]

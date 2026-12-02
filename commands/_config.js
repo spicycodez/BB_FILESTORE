@@ -144,11 +144,25 @@ var CONFIG = {
 
 // ------------------------------------------------------------------
 // Apply configuration (only when it changed)
+//
+// V2.1 HARDENING: the entire apply block is wrapped in try/catch so
+// that a single bad setProp call (or a malformed CONFIG value) cannot
+// break the whole /start flow. If anything throws, we log it and still
+// schedule /fj_check so the user sees SOMETHING instead of the
+// "😅 Something went wrong…" cascade.
 // ------------------------------------------------------------------
-var stamp = JSON.stringify(CONFIG);
+var stamp = "";
+try {
+  stamp = JSON.stringify(CONFIG);
+} catch (eStamp) {
+  // CONFIG is not serializable — most likely a syntax error in the
+  // CONFIG block, or a value that has no JSON representation.
+  stamp = "__unserializable__";
+}
 
 if (Bot.getProp("cfg_config_json", "") !== stamp) {
 
+ try {
   Bot.setProp("cfg_owner_id", String(CONFIG.OWNER_ID || ""));
 
   var storageCh = String(CONFIG.STORAGE_CHANNEL || "").trim();
@@ -165,6 +179,11 @@ if (Bot.getProp("cfg_config_json", "") !== stamp) {
     Array.isArray(CONFIG.FORCE_JOIN_CHANNELS) ? CONFIG.FORCE_JOIN_CHANNELS : []);
 
   Bot.setProp("cfg_fj_photo", String(CONFIG.FJ_PHOTO || "").trim() || null);
+
+  // V2.1 FIX: the welcome photo was never written in V1/V2 — the reader
+  // in _fj_render.js always saw the default "". Write it now so the
+  // WELCOME_PHOTO config value actually takes effect.
+  Bot.setProp("cfg_welcome_photo", String(CONFIG.WELCOME_PHOTO || "").trim() || null);
 
   // V2: text keys no longer include owner_text / support_text — those
   // sections are gone (Owner and Support are URL buttons now).
@@ -200,6 +219,15 @@ if (Bot.getProp("cfg_config_json", "") !== stamp) {
   Bot.setProp("cfg_gate_links", { enabled: CONFIG.GATE_LINKS !== false });
 
   Bot.setProp("cfg_config_json", stamp, "json");
+ } catch (eApply) {
+  // Something inside the apply block threw. Record the error message
+  // on a debug property so the owner can inspect it with /debug, then
+  // continue — the /start flow must not die here.
+  try {
+    Bot.setProp("cfg_last_apply_error",
+      String((eApply && eApply.message) ? eApply.message : eApply));
+  } catch (eSet) { /* ignore */ }
+ }
 }
 
 // ------------------------------------------------------------------

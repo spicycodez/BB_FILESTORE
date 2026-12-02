@@ -1,0 +1,96 @@
+/*CMD
+command: /debug
+help: Owner-only — dump every cfg_* property currently applied in the bot
+need_reply: false
+CMD*/
+
+/**
+ * /debug — owner-only diagnostic. Prints the current value of every
+ * cfg_* bot property that /config writes, so you can see EXACTLY what
+ * the bot is running with — not what the GitHub file says, but what
+ * the bot actually stored after the last /start applied the config.
+ *
+ * Use this when:
+ *   - /start misbehaves and you want to see if config was applied
+ *   - You edited commands/_config.js and want to confirm it took effect
+ *   - You suspect a stale cfg_* value from a previous V1/V2 install
+ *
+ * Requires OWNER_ID to be set and the sender to match it.
+ */
+
+if (!user) { return; }
+
+var OWNER = String(Bot.getProp("cfg_owner_id", "") || "");
+if (!OWNER) {
+  // Config has not been applied yet (no /start since import).
+  Bot.sendMessage(
+    "⚠️ ᴄᴏɴꜰɪɢ ɴᴏᴛ ᴀᴘᴘʟɪᴇᴅ ʏᴇᴛ.\n\n" +
+    "ᴛʜᴇ ᴏᴡɴᴇʀ ɪᴅ ʜᴀꜱ ɴᴏᴛ ʙᴇᴇɴ ᴡʀɪᴛᴛᴇɴ ᴛᴏ ᴛʜᴇ ʙᴏᴛ. " +
+    "ᴛʜɪꜱ ᴍᴇᴀɴꜱ /ᴄᴏɴꜰɪɢ ʜᴀꜱ ɴᴇᴠᴇʀ ʀᴜɴ ꜱᴜᴄᴄᴇꜱꜱꜰᴜʟʟʏ.\n\n" +
+    "ʟɪᴋᴇʟʏ ᴄᴀᴜꜱᴇꜱ:\n" +
+    "• ᴠ2.1 ᴡᴀꜱ ɴᴏᴛ ɪᴍᴘᴏʀᴛᴇᴅ (ʀᴜɴ /ᴠᴇʀsɪᴏɴ ᴛᴏ ᴠᴇʀɪꜰʏ)\n" +
+    "• ᴏʀ ᴛʜᴇ ᴄᴏɴꜰɪɢ ʙʟᴏᴄᴋ ɪɴ ᴄᴏᴍᴍᴀɴᴅs/_ᴄᴏɴꜰɪɢ.ᴊs ʜᴀꜱ ᴀ sʏɴᴛᴀx ᴇʀʀᴏʀ " +
+    "ᴀɴᴅ /ᴄᴏɴꜰɪɢ ᴄᴀɴɴᴏᴛ ᴘᴀʀsᴇ.\n\n" +
+    "ʏᴏᴜʀ ᴛᴇʟᴇɢʀᴀᴍ ɪᴅ: <code>" + user.telegramid + "</code>"
+  );
+  return;
+}
+
+if (String(user.telegramid) !== OWNER) {
+  // Not the owner — silently ignore (do not reveal config to non-owners).
+  return;
+}
+
+// ------------------------------------------------------------------
+// Dump every cfg_* property
+// ------------------------------------------------------------------
+function show(name) {
+  var v = Bot.getProp(name, null);
+  if (v === null || v === undefined || v === "") { return "(unset/empty)"; }
+  if (typeof v === "object") { return JSON.stringify(v); }
+  return String(v);
+}
+
+var chans = Bot.getProp("cfg_fj_channels", []);
+var chansLines = "";
+if (Array.isArray(chans)) {
+  chansLines = chans.length + " entr" + (chans.length === 1 ? "y" : "ies");
+  for (var i = 0; i < chans.length; i++) {
+    var c = chans[i] || {};
+    chansLines += "\n  [" + i + "] ɪᴅ=" + String(c.id) +
+                  "  ᴛɪᴛʟᴇ=" + String(c.title) +
+                  "  ᴜʀʟ=" + String(c.url);
+  }
+} else {
+  chansLines = "⚠️ ɴᴏᴛ ᴀɴ ᴀʀʀᴀʏ: " + typeof chans;
+}
+
+var lines = [
+  "🛠 <b>ᴠ2.1 ᴅᴇʙᴜɢ — ᴄᴜʀʀᴇɴᴛ ᴄᴏɴꜰɪɢ</b>",
+  "",
+  "<b>ɪᴅᴇɴᴛɪᴛʏ</b>",
+  "• ᴏᴡɴᴇʀ_ɪᴅ: <code>" + show("cfg_owner_id") + "</code>",
+  "• ʏᴏᴜʀ ɪᴅ:   <code>" + user.telegramid + "</code>",
+  "• sᴛᴏʀᴀɢᴇ:   <code>" + show("cfg_storage_channel") + "</code>",
+  "• ʙᴏᴛ_ᴜsᴇʀ:  <code>" + show("cfg_bot_username") + "</code>",
+  "",
+  "<b>ᴍᴇɴᴜ ᴜʀʟ ʙᴜᴛᴛᴏɴs</b>",
+  "• ᴏᴡɴᴇʀ_ᴜʀʟ:   <code>" + show("cfg_owner_url") + "</code>",
+  "• sᴜᴘᴘᴏʀᴛ_ᴜʀʟ: <code>" + show("cfg_support_url") + "</code>",
+  "",
+  "<b>ꜰᴏʀᴄᴇ ᴊᴏɪɴ</b>",
+  "• ꜰᴊ_ᴄʜᴀɴɴᴇʟs: " + chansLines,
+  "• ꜰᴊ_ᴘʜᴏᴛᴏ: <code>" + show("cfg_fj_photo") + "</code>",
+  "• ɢᴀᴛᴇ_ʟɪɴᴋs: <code>" + show("cfg_gate_links") + "</code>",
+  "",
+  "<b>ᴏᴛʜᴇʀ</b>",
+  "• ᴀᴜᴛᴏ_sᴛᴏʀᴇ:  <code>" + show("cfg_auto_store") + "</code>",
+  "• ʙᴄᴀsᴛ_ʙᴛɴs: <code>" + show("cfg_bcast_buttons") + "</code>",
+  "• ᴄᴏɴꜰɪɢ_sᴛᴀᴍᴘ (ꜰɪʀsᴛ 60 ᴄʜᴀʀs): <code>" +
+    String(show("cfg_config_json")).substring(0, 60) + "</code>",
+  "",
+  "<b>ᴅɪᴀɢɴᴏsᴛɪᴄs</b>",
+  "• ʟᴀsᴛ_ᴀᴘᴘʟʏ_ᴇʀʀᴏʀ: <code>" + show("cfg_last_apply_error") + "</code>"
+];
+
+Bot.sendMessage(lines.join("\n"), { parse_mode: "HTML" });
