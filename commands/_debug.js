@@ -115,6 +115,14 @@ var lines = [
       if (typeof v === "object") { return "OLD JSON: " + JSON.stringify(v); }
       return "STRING: " + String(v);
     } catch (e) { return "(unreadable record)"; }
+  })() + "</code>",
+  "• ꜰs_ᴅᴇʟɪᴠ ᴍɪʀʀᴏʀ: <code>" + (function () {
+    try {
+      var v = Bot.getProp("fs_deliv:" + user.telegramid, "");
+      if (!v) { return "(empty — no pending file)"; }
+      if (typeof v === "object") { return "OBJ: " + JSON.stringify(v); }
+      return "STRING: " + String(v);
+    } catch (e) { return "(unreadable record)"; }
   })() + "</code>"
 ];
 

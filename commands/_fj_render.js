@@ -349,8 +349,29 @@ if (channels.length === 0 || unjoined.length === 0) {
     }
   } catch (ePd) { pd = null; }
 
+  // V2.6 — belt-and-suspenders: if the user-scoped record is missing or
+  // unreadable, fall back to the BOT-level mirror ("fs_deliv:<tid>",
+  // plain string, written by /config at link-click time). Reading a
+  // bot-level property with plain Bot.getProp(name) is the exact read
+  // form this very command already uses for cfg_fj_channels /
+  // cfg_welcome_text — proven to work in this callback chain.
+  if (!pd || !pd.id) {
+    try {
+      var rawMirror = Bot.getProp("fs_deliv:" + tid, "");
+      if (rawMirror) {
+        if (typeof rawMirror === "object") {
+          pd = rawMirror;
+        } else if (typeof rawMirror === "string" && rawMirror !== "") {
+          pd = JSON.parse(rawMirror);
+        }
+      }
+    } catch (eMirror) { pd = null; }
+  }
+
   if (pd && pd.id) {
+    // Clear BOTH records so a later plain /start never re-delivers.
     try { User.setProperty("u_pend_deliv", "", "string"); } catch (eClr) {}
+    try { Bot.setProp("fs_deliv:" + tid, ""); } catch (eClr2) {}
     Bot.runCommand("/get_files", { id: pd.id, dest: chatId });
   }
   return;

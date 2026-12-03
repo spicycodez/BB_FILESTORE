@@ -106,13 +106,14 @@ Never edit `cfg_*` properties by hand — they are overwritten from code on the 
 | `u_mode` | Current flow mode: `none` / `upload` / `bcast`. |
 | `u_menu_msg` | The ONE self-updating main menu message `{chat_id, message_id, kind}`. |
 | `u_fj_msg` | The Force Join message (edited on partial verification). |
-| `u_pend_deliv` | File ID awaiting delivery after verification. V2.5: stored as a **string** (`JSON.stringify({id})`) via `User.setProperty(...,"string")` — the TempMailBot-proven pattern. The previous json-typed `Bot.setProp({name, value, type:"json", user_telegramid})` write was unreadable from `/fj_render` via `Bot.getProp({name, user_telegramid, default_value})`, so the file was never delivered after the gate passed. |
+| `u_pend_deliv` | File ID awaiting delivery after verification. V2.5/V2.6: stored as a **string** (`JSON.stringify({id})`) via `User.setProperty(...,"string")` — the TempMailBot-proven pattern — AND mirrored into the **bot-level** property `fs_deliv:<tid>` (plain string, read with plain `Bot.getProp`). The previous json-typed `Bot.setProp({name, value, type:"json", user_telegramid})` write was unreadable from `/fj_render` via `Bot.getProp({name, user_telegramid, default_value})`, so the file was never delivered after the gate passed. |
 
 ## Bot-level data properties (managed automatically)
 
 | Key | Meaning |
 |---|---|
 | `fs_idx:<ID>` | One entry per upload: `{t: "single"\|"batch", m: [storageMsgIds], n, by, ts, dl}` — attached to the `fs_index` List. |
+| `fs_deliv:<tid>` | V2.6 — bot-level **mirror** of the pending file delivery for user `<tid>` (plain string `{"id":"XXXXXX"}`). Written by `/config` when a gated link is clicked; read by `/fj_render` as a fallback when the user-scoped `u_pend_deliv` record is missing; cleared by `/get_files` after delivery. |
 | `fs_pend:<tid>:<mgid>` | Live album collection: `{msgs: [{s, c}], dest, tid, t0, updated, prog, fin_tries}` (deleted after finalize). |
 | `fjs:<tid>:<i>` / `fjt:<tid>` | Temporary membership-check slots (deleted after render). |
 | `bcast_src`, `bcast_task`, `bstat_ok`, `bstat_err` | Broadcast flow state. |

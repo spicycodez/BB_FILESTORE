@@ -364,18 +364,26 @@ if (payload && payload.toLowerCase() !== "pvt" &&
     //
     // TempMailBot's proven pattern: store user-scoped JSON as a STRING
     // via User.setProperty(...,"string") + JSON.stringify, and read it
-    // back with User.getProperty + JSON.parse. This is the exact form
-    // TempMailBot uses for user_mail_json in production. We also clear
-    // the old json-typed record so no stale ghost value can resurface.
+    // back with User.getProperty + JSON.parse.
+    //
+    // V2.6 BELT-AND-SUSPENDERS — the pending file is ALSO mirrored into
+    // a BOT-level property keyed by the user's telegram id
+    // ("fs_deliv:<tid>", plain string). /fj_render reads it with a plain
+    // Bot.getProp(name) — the exact read form already proven to work in
+    // this very callback chain (cfg_fj_channels / cfg_welcome_text are
+    // read that way in /fj_render and the interface renders fine). If
+    // the user-scoped record ever comes back empty, the mirror still
+    // delivers the file. Two independent storage paths, one delivery.
+    var pendStr = JSON.stringify({ id: fileId });
     try {
       if (user && user.telegramid) {
-        User.setProperty("u_pend_deliv", JSON.stringify({ id: fileId }), "string");
+        User.setProperty("u_pend_deliv", pendStr, "string");
       } else {
         // Defensive fallback if /config ever runs without a current user
         // (shouldn't happen — /start guards it — but never crash /start).
         Bot.setProp({
           name: "u_pend_deliv",
-          value: JSON.stringify({ id: fileId }),
+          value: pendStr,
           type: "string",
           user_telegramid: o.tid
         });
@@ -383,6 +391,11 @@ if (payload && payload.toLowerCase() !== "pvt" &&
     } catch (ePend) {
       // Last-resort fallback: keep going — verification still runs,
       // the user simply re-clicks the link if delivery was missed.
+    }
+    try {
+      Bot.setProp("fs_deliv:" + o.tid, pendStr, "string");
+    } catch (eMirror) {
+      // Mirror write failed — the primary user-scoped record still stands.
     }
   } else {
     // No gate: deliver immediately. Direct runCommand — the delivery

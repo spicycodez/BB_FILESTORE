@@ -86,9 +86,10 @@ try {
 
 if (user) {
   // Delivery complete — clear any pending delivery from the gate flow.
-  // V2.5: clear with User.setProperty("","string") — matches the new
-  // string-typed write in /config and the read in /fj_render.
+  // V2.6: clear BOTH the user-scoped record and the bot-level mirror
+  // (written by /config when the link was clicked with the gate on).
   try { User.setProperty("u_pend_deliv", "", "string"); } catch (eClr) {}
+  try { Bot.setProp("fs_deliv:" + user.telegramid, ""); } catch (eClr2) {}
 }
 
 // ------------------------------------------------------------------
