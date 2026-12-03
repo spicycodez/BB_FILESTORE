@@ -31,6 +31,10 @@ if (!tid || !chatId) { return; }
 
 var channels = Bot.getProp("cfg_fj_channels", []);
 
+// V2.2: a corrupted (non-array) value must never crash the check loop —
+// treat it as "no channels configured" and show the welcome instead.
+if (!Array.isArray(channels)) { channels = []; }
+
 if (!channels.length) {
   // Nothing to check — go straight to the render (welcome path).
   Bot.clearRunAfter({ label: "fjr:" + tid });
@@ -53,6 +57,9 @@ Bot.setProp({
 
 for (var i = 0; i < channels.length; i++) {
   var ch = channels[i] || {};
+  // V2.2: never fire getChatMember for a malformed entry — chat_id
+  // must exist or the Api proxy throws and kills the whole command.
+  if (!ch.id) { continue; }
   Api.getChatMember({
     chat_id: ch.id,
     user_id: tid,

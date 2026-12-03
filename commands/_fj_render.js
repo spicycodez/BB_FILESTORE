@@ -33,6 +33,10 @@ var phase   = String(options.phase || "start");
 var chatId  = options.chat_id;
 var channels = Bot.getProp("cfg_fj_channels", []);
 
+// V2.2: a corrupted (non-array) value must never crash the render —
+// treat it as "no channels configured" (welcome path).
+if (!Array.isArray(channels)) { channels = []; }
+
 var fjt = Bot.getProp("fjt:" + tid, null);
 if (!chatId && fjt) { chatId = fjt.chat_id; }
 if (!chatId) { chatId = tid; } // private chat id == user telegram id

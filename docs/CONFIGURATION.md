@@ -2,7 +2,7 @@
 
 **All configuration lives in code**: the `CONFIG` block of [`commands/_config.js`](../commands/_config.js). There is no `/set`, no `/setphoto`, no `/setup`, no admin panel and nothing to enter in the app's Properties screen.
 
-How it works: `/start` calls the `/config` engine, which serializes the `CONFIG` object and compares it with the last applied version. When they differ (first import or an edited config), every derived `cfg_*` bot property is written — once — and the start flow continues with the fresh values.
+How it works: `/start` calls the `/config` engine, which serializes the `CONFIG` object (plus an `APPLY_VERSION` marker) and compares it with the last applied version. When they differ (first import, an edited config, or a version bump), every derived `cfg_*` bot property is written — once — and the start flow continues with the fresh values.
 
 To change anything: edit `CONFIG` → commit + push → **Git Import** in the app → send `/start`.
 
@@ -15,6 +15,7 @@ To change anything: edit `CONFIG` → commit + push → **Git Import** in the ap
 | Support button on the menu | callback button that opened an in-bot text screen | **direct URL button** — taps open `SUPPORT_URL` immediately. No text screen. |
 | `OWNER_TEXT` / `SUPPORT_TEXT` | CONFIG keys + defaults | **removed.** A V2 import also clears any stale `cfg_owner_text` / `cfg_support_text` from a previous V1 install. |
 | Wildcard (`*`) handler for plain text | replied with a "👋 send /start…" hint | **silently returns** — no Telegram API call, so a TCP timeout can't cascade into the `!` error command ("😅 Something went wrong…"). |
+| **Force Join storage (V2.2 root-cause fix)** | `cfg_fj_channels` written **without** a `"json"` type → Bots.Business cannot store a plain array (docs: *"Arrays: use `"json"` … Do not depend on array type inference"*) → the property was corrupted at rest → `/fj_check` read garbage, called `getChatMember` with `chat_id: undefined` and crashed → **"😅 Something went wrong…" on every `/start` whenever any Force Join channel was configured** (empty `[]` happened to survive, which is why commenting the channels out made the error disappear). | array/object properties (`cfg_fj_channels`, `cfg_bcast_buttons`, `cfg_auto_store`, `cfg_gate_links`) are stored with the explicit **`"json"` type**; Force Join entries are **sanitized** to `{id, title, url}` at apply time; readers guard with `Array.isArray`; an `APPLY_VERSION` marker in the change-stamp forces a **one-time re-apply after import** that repairs a corrupted property left by older versions. |
 
 ## CONFIG constants
 

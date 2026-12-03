@@ -19,4 +19,4 @@ CMD*/
  * not a code bug.
  */
 
-Bot.sendMessage("ᴠ2.1 — ʙʙ_ꜰɪʟᴇꜱᴛᴏʀᴇᴠ2");
+Bot.sendMessage("ᴠ2.2 — ʙʙ_ꜰɪʟᴇꜱᴛᴏʀᴇᴠ2");

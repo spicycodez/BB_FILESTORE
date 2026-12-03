@@ -150,14 +150,33 @@ var CONFIG = {
 // break the whole /start flow. If anything throws, we log it and still
 // schedule /fj_check so the user sees SOMETHING instead of the
 // "😅 Something went wrong…" cascade.
+//
+// V2.2 ROOT-CAUSE FIX (Force Join never worked): Bots.Business CANNOT
+// store a plain array without an explicit "json" type — the docs say
+// "Arrays: use 'json' … Do not depend on array type inference." V1/V2
+// wrote cfg_fj_channels WITHOUT the type, so the array was corrupted
+// at rest. /fj_check then read garbage (a string like "[object Object]"
+// with length 15), entered the Force Join path with fake "channels",
+// and Api.getChatMember threw on chat_id: undefined → the "😅 Something
+// went wrong…" error — ALWAYS, whether the user had joined or not.
+// With FORCE_JOIN_CHANNELS: [] the empty value happened to survive, so
+// the welcome path still worked. All array/object writes below now use
+// the explicit "json" type.
+//
+// APPLY_VERSION is baked into the change-stamp: bumping it forces a
+// one-time re-apply of every cfg_* property after a Git Import even
+// when CONFIG itself did not change — that is what repairs a corrupted
+// cfg_fj_channels left behind by V1/V2.1.
 // ------------------------------------------------------------------
+var APPLY_VERSION = "v2.2";
+
 var stamp = "";
 try {
-  stamp = JSON.stringify(CONFIG);
+  stamp = APPLY_VERSION + "|" + JSON.stringify(CONFIG);
 } catch (eStamp) {
   // CONFIG is not serializable — most likely a syntax error in the
   // CONFIG block, or a value that has no JSON representation.
-  stamp = "__unserializable__";
+  stamp = APPLY_VERSION + "|__unserializable__";
 }
 
 if (Bot.getProp("cfg_config_json", "") !== stamp) {
@@ -175,8 +194,24 @@ if (Bot.getProp("cfg_config_json", "") !== stamp) {
   var botUname = String(CONFIG.BOT_USERNAME || "").trim().replace(/^@/, "");
   Bot.setProp("cfg_bot_username", botUname || null);
 
-  Bot.setProp("cfg_fj_channels",
-    Array.isArray(CONFIG.FORCE_JOIN_CHANNELS) ? CONFIG.FORCE_JOIN_CHANNELS : []);
+  // V2.2 FIX: sanitize every Force Join entry and store the array with
+  // the explicit "json" type. Sanitizing here guarantees that
+  // /fj_check and /fj_render only ever see well-formed {id, title, url}
+  // objects — a malformed CONFIG entry can never crash the check loop.
+  var fjRaw = Array.isArray(CONFIG.FORCE_JOIN_CHANNELS)
+              ? CONFIG.FORCE_JOIN_CHANNELS : [];
+  var fjClean = [];
+  for (var f = 0; f < fjRaw.length; f++) {
+    var e = fjRaw[f];
+    if (e && e.id) {
+      fjClean.push({
+        id: e.id,
+        title: e.title || String(e.id),
+        url: e.url || ""
+      });
+    }
+  }
+  Bot.setProp("cfg_fj_channels", fjClean, "json");
 
   Bot.setProp("cfg_fj_photo", String(CONFIG.FJ_PHOTO || "").trim() || null);
 
@@ -211,12 +246,19 @@ if (Bot.getProp("cfg_config_json", "") !== stamp) {
   Bot.setProp("cfg_owner_text",   null);
   Bot.setProp("cfg_support_text", null);
 
-  Bot.setProp("cfg_bcast_buttons",
-    (Array.isArray(CONFIG.BROADCAST_BUTTONS) && CONFIG.BROADCAST_BUTTONS.length)
-      ? CONFIG.BROADCAST_BUTTONS : null);
+  // V2.2 FIX: arrays MUST be stored with the explicit "json" type
+  // (BB docs: "Do not depend on array type inference").
+  var bcBtns = (Array.isArray(CONFIG.BROADCAST_BUTTONS) && CONFIG.BROADCAST_BUTTONS.length)
+    ? CONFIG.BROADCAST_BUTTONS : null;
+  if (bcBtns) {
+    Bot.setProp("cfg_bcast_buttons", bcBtns, "json");
+  } else {
+    Bot.setProp("cfg_bcast_buttons", null); // delete / no buttons
+  }
 
-  Bot.setProp("cfg_auto_store", { enabled: CONFIG.AUTO_STORE !== false });
-  Bot.setProp("cfg_gate_links", { enabled: CONFIG.GATE_LINKS !== false });
+  // V2.2 FIX: objects too get the explicit "json" type for safety.
+  Bot.setProp("cfg_auto_store", { enabled: CONFIG.AUTO_STORE !== false }, "json");
+  Bot.setProp("cfg_gate_links", { enabled: CONFIG.GATE_LINKS !== false }, "json");
 
   Bot.setProp("cfg_config_json", stamp, "json");
  } catch (eApply) {
@@ -247,6 +289,7 @@ if (payload && payload.toLowerCase() !== "pvt" &&
   var fileId = payload.toUpperCase();
 
   var chans = Bot.getProp("cfg_fj_channels", []);
+  if (!Array.isArray(chans)) { chans = []; } // V2.2: corrupted value = no gate
   var gate  = Bot.getProp("cfg_gate_links", { enabled: true });
 
   if (chans.length > 0 && gate.enabled !== false) {
