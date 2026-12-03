@@ -330,6 +330,14 @@ var o = options || {};
 
 if (!o.tid) { return; } // manual /config — configuration applied, done
 
+// V2.7: clear any stale pending-delivery record left by the V2.5/V2.6
+// gated path. File delivery is now DIRECT (see below) — there is no
+// pending handoff anymore — so a leftover u_pend_deliv / fs_deliv
+// record must NOT fire on a later plain /start and re-deliver an old
+// file. Both records are wiped here, unconditionally, on every /start.
+try { User.setProperty("u_pend_deliv", "", "string"); } catch (eClrU) {}
+try { Bot.setProp("fs_deliv:" + o.tid, ""); } catch (eClrB) {}
+
 var payload = String(o.payload || "").trim();
 
 // Legacy "pvt" payload and malformed payloads are ignored (PRD: the
@@ -339,74 +347,30 @@ if (payload && payload.toLowerCase() !== "pvt" &&
 
   var fileId = payload.toUpperCase();
 
-  var chans = [];
-  try {
-    var rawChans = Bot.getProp("cfg_fj_channels", []);
-    if (Array.isArray(rawChans)) { chans = rawChans; }
-  } catch (eChans) { chans = []; } // unreadable record = no gate
-  var gate = { enabled: true };
-  try {
-    var rawGate = Bot.getProp("cfg_gate_links", { enabled: true });
-    if (rawGate && rawGate.enabled !== undefined) { gate = rawGate; }
-  } catch (eGate) { gate = { enabled: true }; } // unreadable = default ON
-
-  if (chans.length > 0 && gate.enabled !== false) {
-    // Gate applies: remember the file and deliver it automatically
-    // right after a successful verification (/fj_render does it).
-    //
-    // V2.5 ROOT-CAUSE FIX — "files are not delivered when the unique
-    // link is clicked". The previous json-typed Bot.setProp write was
-    // unreadable from /fj_render via Bot.getProp({name,user_telegramid})
-    // — BB silently returned undefined for json-typed user-scoped
-    // properties read through that object form, so pd.id was always
-    // falsy and /get_files was NEVER invoked. The welcome menu showed
-    // up, the file did not.
-    //
-    // TempMailBot's proven pattern: store user-scoped JSON as a STRING
-    // via User.setProperty(...,"string") + JSON.stringify, and read it
-    // back with User.getProperty + JSON.parse.
-    //
-    // V2.6 BELT-AND-SUSPENDERS — the pending file is ALSO mirrored into
-    // a BOT-level property keyed by the user's telegram id
-    // ("fs_deliv:<tid>", plain string). /fj_render reads it with a plain
-    // Bot.getProp(name) — the exact read form already proven to work in
-    // this very callback chain (cfg_fj_channels / cfg_welcome_text are
-    // read that way in /fj_render and the interface renders fine). If
-    // the user-scoped record ever comes back empty, the mirror still
-    // delivers the file. Two independent storage paths, one delivery.
-    var pendStr = JSON.stringify({ id: fileId });
-    try {
-      if (user && user.telegramid) {
-        User.setProperty("u_pend_deliv", pendStr, "string");
-      } else {
-        // Defensive fallback if /config ever runs without a current user
-        // (shouldn't happen — /start guards it — but never crash /start).
-        Bot.setProp({
-          name: "u_pend_deliv",
-          value: pendStr,
-          type: "string",
-          user_telegramid: o.tid
-        });
-      }
-    } catch (ePend) {
-      // Last-resort fallback: keep going — verification still runs,
-      // the user simply re-clicks the link if delivery was missed.
-    }
-    try {
-      Bot.setProp("fs_deliv:" + o.tid, pendStr, "string");
-    } catch (eMirror) {
-      // Mirror write failed — the primary user-scoped record still stands.
-    }
-  } else {
-    // No gate: deliver immediately. Direct runCommand — the delivery
-    // keeps this chain's user context (V2.3).
-    Bot.runCommand("/get_files", { id: fileId, dest: o.chat_id });
-    return;
-  }
+  // V2.7 — deliver file links DIRECTLY, exactly like before Force Join
+  // was added. The user explicitly asked for this:
+  //   "use json format only for force join as it perfectly works but
+  //    rest getting files back make as before it was coz it worked before"
+  //
+  // Force Join (cfg_fj_channels, json-typed — untouched) still gates
+  // plain /start (the bot menu) via /fj_check below. But a unique-link
+  // click no longer goes through the gate; it delivers the file
+  // immediately via the SAME direct Bot.runCommand("/get_files") path
+  // that worked before FJ existed. No user-scoped pending-delivery
+  // property, no callback-chain handoff, no fragile round-trip — just
+  // the proven direct call.
+  //
+  // The previous gated approach (V2.2–V2.6) stored the file id in
+  // u_pend_deliv / fs_deliv and tried to read it back from /fj_render
+  // after the getChatMember callback chain. That read never returned
+  // the written value on BB's user-scoped property storage, so /get_files
+  // was never invoked and the file was never delivered. Reverted.
+  Bot.runCommand("/get_files", { id: fileId, dest: o.chat_id });
+  return;
 }
 
-// Plain /start (or gated payload) — fresh membership check. /fj_render
-// decides: Force Join interface (only un-joined channels) or Main Welcome.
-// V2.3: direct runCommand keeps the user context — /fj_check fires the
-// getChatMember chain for the user pressing /start.
+// Plain /start (no payload) — Force Join gate + Main Welcome.
+// /fj_check fires the getChatMember chain; /fj_render renders either
+// the Force Join interface (only un-joined channels) or the Main Welcome.
+// V2.3: direct runCommand keeps the user context.
 Bot.runCommand("/fj_check", { phase: "start" });
