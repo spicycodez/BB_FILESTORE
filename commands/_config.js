@@ -353,12 +353,37 @@ if (payload && payload.toLowerCase() !== "pvt" &&
   if (chans.length > 0 && gate.enabled !== false) {
     // Gate applies: remember the file and deliver it automatically
     // right after a successful verification (/fj_render does it).
-    Bot.setProp({
-      name: "u_pend_deliv",
-      value: { id: fileId },
-      type: "json",
-      user_telegramid: o.tid
-    });
+    //
+    // V2.5 ROOT-CAUSE FIX — "files are not delivered when the unique
+    // link is clicked". The previous json-typed Bot.setProp write was
+    // unreadable from /fj_render via Bot.getProp({name,user_telegramid})
+    // — BB silently returned undefined for json-typed user-scoped
+    // properties read through that object form, so pd.id was always
+    // falsy and /get_files was NEVER invoked. The welcome menu showed
+    // up, the file did not.
+    //
+    // TempMailBot's proven pattern: store user-scoped JSON as a STRING
+    // via User.setProperty(...,"string") + JSON.stringify, and read it
+    // back with User.getProperty + JSON.parse. This is the exact form
+    // TempMailBot uses for user_mail_json in production. We also clear
+    // the old json-typed record so no stale ghost value can resurface.
+    try {
+      if (user && user.telegramid) {
+        User.setProperty("u_pend_deliv", JSON.stringify({ id: fileId }), "string");
+      } else {
+        // Defensive fallback if /config ever runs without a current user
+        // (shouldn't happen — /start guards it — but never crash /start).
+        Bot.setProp({
+          name: "u_pend_deliv",
+          value: JSON.stringify({ id: fileId }),
+          type: "string",
+          user_telegramid: o.tid
+        });
+      }
+    } catch (ePend) {
+      // Last-resort fallback: keep going — verification still runs,
+      // the user simply re-clicks the link if delivery was missed.
+    }
   } else {
     // No gate: deliver immediately. Direct runCommand — the delivery
     // keeps this chain's user context (V2.3).

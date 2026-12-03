@@ -16,6 +16,7 @@ To change anything: edit `CONFIG` → commit + push → **Git Import** in the ap
 | `OWNER_TEXT` / `SUPPORT_TEXT` | CONFIG keys + defaults | **removed.** A V2 import also clears any stale `cfg_owner_text` / `cfg_support_text` from a previous V1 install. |
 | Wildcard (`*`) handler for plain text | replied with a "👋 send /start…" hint | **silently returns** — no Telegram API call, so a TCP timeout can't cascade into the `!` error command ("😅 Something went wrong…"). |
 | **Force Join storage (V2.2 root-cause fix)** | `cfg_fj_channels` written **without** a `"json"` type → Bots.Business cannot store a plain array (docs: *"Arrays: use `"json"` … Do not depend on array type inference"*) → the property was corrupted at rest → `/fj_check` read garbage, called `getChatMember` with `chat_id: undefined` and crashed → **"😅 Something went wrong…" on every `/start` whenever any Force Join channel was configured** (empty `[]` happened to survive, which is why commenting the channels out made the error disappear). | array/object properties (`cfg_fj_channels`, `cfg_bcast_buttons`, `cfg_auto_store`, `cfg_gate_links`) are stored with the explicit **`"json"` type**; Force Join entries are **sanitized** to `{id, title, url}` at apply time; readers guard with `Array.isArray`; an `APPLY_VERSION` marker in the change-stamp forces a **one-time re-apply after import** that repairs a corrupted property left by older versions. |
+| **Pending file delivery (V2.5 root-cause fix)** | `u_pend_deliv` was written as a json-typed `Bot.setProp({name, value, type:"json", user_telegramid})` and read back via `Bot.getProp({name, user_telegramid, default_value})`. BB silently returned `undefined` for that combination, so `pd && pd.id` was always falsy and `/get_files` was **never** called after the gate passed — the user saw the welcome menu but **no file was delivered** when the unique link was clicked. | `u_pend_deliv` is now stored as a **string** (`JSON.stringify({id})`) via `User.setProperty(...,"string")` — the exact pattern `BB_TempMailBot` uses for `user_mail_json`. `/fj_render` reads via `User.getProperty` + `JSON.parse` and defensively accepts both the new string form and any leftover old json-object record, so users with stale state from before V2.5 still get their file on the first click after import. |
 
 ## CONFIG constants
 
@@ -105,7 +106,7 @@ Never edit `cfg_*` properties by hand — they are overwritten from code on the 
 | `u_mode` | Current flow mode: `none` / `upload` / `bcast`. |
 | `u_menu_msg` | The ONE self-updating main menu message `{chat_id, message_id, kind}`. |
 | `u_fj_msg` | The Force Join message (edited on partial verification). |
-| `u_pend_deliv` | File ID awaiting delivery after verification (`{id}`). |
+| `u_pend_deliv` | File ID awaiting delivery after verification. V2.5: stored as a **string** (`JSON.stringify({id})`) via `User.setProperty(...,"string")` — the TempMailBot-proven pattern. The previous json-typed `Bot.setProp({name, value, type:"json", user_telegramid})` write was unreadable from `/fj_render` via `Bot.getProp({name, user_telegramid, default_value})`, so the file was never delivered after the gate passed. |
 
 ## Bot-level data properties (managed automatically)
 

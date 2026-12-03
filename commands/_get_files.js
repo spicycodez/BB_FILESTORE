@@ -86,8 +86,9 @@ try {
 
 if (user) {
   // Delivery complete — clear any pending delivery from the gate flow.
-  // V2.4: clear with "" (plain string), never a null value.
-  Bot.setProp({ name: "u_pend_deliv", value: "", user_telegramid: user.telegramid });
+  // V2.5: clear with User.setProperty("","string") — matches the new
+  // string-typed write in /config and the read in /fj_render.
+  try { User.setProperty("u_pend_deliv", "", "string"); } catch (eClr) {}
 }
 
 // ------------------------------------------------------------------

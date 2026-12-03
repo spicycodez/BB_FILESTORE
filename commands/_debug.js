@@ -105,7 +105,17 @@ var lines = [
     show("cfg_config_stamp") + "</code>",
   "",
   "<b>ᴅɪᴀɢɴᴏsᴛɪᴄs</b>",
-  "• ʟᴀsᴛ_ᴀᴘᴘʟʏ_ᴇʀʀᴏʀ: <code>" + show("cfg_last_apply_error") + "</code>"
+  "• ʟᴀsᴛ_ᴀᴘᴘʟʏ_ᴇʀʀᴏʀ: <code>" + show("cfg_last_apply_error") + "</code>",
+  "",
+  "<b>ᴘᴇɴᴅɪɴɢ ᴅᴇʟɪᴠᴇʀʏ (ʏᴏᴜ)</b>",
+  "• ᴜ_ᴘᴇɴᴅ_ᴅᴇʟɪᴠ: <code>" + (function () {
+    try {
+      var v = User.getProperty("u_pend_deliv");
+      if (v === undefined || v === null || v === "") { return "(empty — no pending file)"; }
+      if (typeof v === "object") { return "OLD JSON: " + JSON.stringify(v); }
+      return "STRING: " + String(v);
+    } catch (e) { return "(unreadable record)"; }
+  })() + "</code>"
 ];
 
 Bot.sendMessage(lines.join("\n"), { parse_mode: "HTML" });

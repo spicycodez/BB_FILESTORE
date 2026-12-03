@@ -323,10 +323,34 @@ if (channels.length === 0 || unjoined.length === 0) {
   renderWelcome();
 
   // Pending file delivery (deep link opened before verification).
-  var pd = safeGetU("u_pend_deliv", null);
+  //
+  // V2.5 ROOT-CAUSE FIX — the previous read used
+  //   Bot.getProp({ name: "u_pend_deliv", user_telegramid: tid, default_value: null })
+  // for a property that /config wrote as a json-typed Bot.setProp. BB silently
+  // returned undefined for that combination, so pd was always null and
+  // /get_files was NEVER called — the welcome menu showed up, the file did not.
+  //
+  // The TempMailBot-proven pattern: write User.setProperty(...,"string") +
+  // JSON.stringify (see /config), read User.getProperty + JSON.parse here.
+  // The reader is also defensive: it accepts BOTH the new string-JSON form
+  // AND any leftover old json-object record, so users with a stale
+  // u_pend_deliv from before V2.5 still get their file delivered.
+  var pd = null;
+  try {
+    var rawPd = User.getProperty("u_pend_deliv");
+    if (rawPd) {
+      if (typeof rawPd === "object") {
+        // Old json-typed record — accept it as-is.
+        pd = rawPd;
+      } else if (typeof rawPd === "string") {
+        // New string-typed JSON record (V2.5+).
+        if (rawPd !== "") { pd = JSON.parse(rawPd); }
+      }
+    }
+  } catch (ePd) { pd = null; }
+
   if (pd && pd.id) {
-    // V2.4: clear with "" (plain string), never a null value.
-    Bot.setProp({ name: "u_pend_deliv", value: "", user_telegramid: tid });
+    try { User.setProperty("u_pend_deliv", "", "string"); } catch (eClr) {}
     Bot.runCommand("/get_files", { id: pd.id, dest: chatId });
   }
   return;
