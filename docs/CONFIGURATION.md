@@ -92,7 +92,7 @@ Every built-in interface text (menus, buttons, status and error messages) is wri
 | `cfg_support_url` | `SUPPORT_URL` (V2 NEW) |
 | `cfg_bcast_buttons` | `BROADCAST_BUTTONS` |
 | `cfg_auto_store`, `cfg_gate_links` | `{enabled: …}` objects from the booleans |
-| `cfg_config_json` | the applied CONFIG fingerprint (diff base) |
+| `cfg_config_stamp` | the applied CONFIG fingerprint — V2.4: short hash, plain string storage (replaces the json-typed `cfg_config_json`, which BB could not read back) |
 
 V2 also clears any stale `cfg_owner_text` / `cfg_support_text` on a changed import, so old V1 values cannot be read back by mistake.
 

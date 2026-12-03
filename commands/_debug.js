@@ -28,7 +28,7 @@ if (!OWNER) {
     "ᴛʜᴇ ᴏᴡɴᴇʀ ɪᴅ ʜᴀꜱ ɴᴏᴛ ʙᴇᴇɴ ᴡʀɪᴛᴛᴇɴ ᴛᴏ ᴛʜᴇ ʙᴏᴛ. " +
     "ᴛʜɪꜱ ᴍᴇᴀɴꜱ /ᴄᴏɴꜰɪɢ ʜᴀꜱ ɴᴇᴠᴇʀ ʀᴜɴ ꜱᴜᴄᴄᴇꜱꜱꜰᴜʟʟʏ.\n\n" +
     "ʟɪᴋᴇʟʏ ᴄᴀᴜꜱᴇꜱ:\n" +
-    "• ᴠ2.3 ᴡᴀꜱ ɴᴏᴛ ɪᴍᴘᴏʀᴛᴇᴅ (ʀᴜɴ /ᴠᴇʀsɪᴏɴ ᴛᴏ ᴠᴇʀɪꜰʏ)\n" +
+    "• ᴠ2.4 ᴡᴀꜱ ɴᴏᴛ ɪᴍᴘᴏʀᴛᴇᴅ (ʀᴜɴ /ᴠᴇʀsɪᴏɴ ᴛᴏ ᴠᴇʀɪꜰʏ)\n" +
     "• ᴏʀ ᴛʜᴇ ᴄᴏɴꜰɪɢ ʙʟᴏᴄᴋ ɪɴ ᴄᴏᴍᴍᴀɴᴅs/_ᴄᴏɴꜰɪɢ.ᴊs ʜᴀꜱ ᴀ sʏɴᴛᴀx ᴇʀʀᴏʀ " +
     "ᴀɴᴅ /ᴄᴏɴꜰɪɢ ᴄᴀɴɴᴏᴛ ᴘᴀʀsᴇ.\n\n" +
     "ʏᴏᴜʀ ᴛᴇʟᴇɢʀᴀᴍ ɪᴅ: <code>" + user.telegramid + "</code>"
@@ -45,15 +45,26 @@ if (String(user.telegramid) !== OWNER) {
 // Dump every cfg_* property
 // ------------------------------------------------------------------
 function show(name) {
-  var v = Bot.getProp(name, null);
-  if (v === null || v === undefined || v === "") { return "(unset/empty)"; }
-  if (typeof v === "object") { return JSON.stringify(v); }
-  return String(v);
+  // V2.4: a poisoned record must not crash /debug — report it instead.
+  try {
+    var v = Bot.getProp(name, null);
+    if (v === null || v === undefined || v === "") { return "(unset/empty)"; }
+    if (typeof v === "object") { return JSON.stringify(v); }
+    return String(v);
+  } catch (eShow) {
+    return "(unreadable record)";
+  }
 }
 
-var chans = Bot.getProp("cfg_fj_channels", []);
+var chans = [];
+try {
+  var rawChans = Bot.getProp("cfg_fj_channels", []);
+  if (Array.isArray(rawChans)) { chans = rawChans; }
+} catch (eChans) { chans = null; } // unreadable/poisoned record
 var chansLines = "";
-if (Array.isArray(chans)) {
+if (chans === null) {
+  chansLines = "⚠️ ᴜɴʀᴇᴀᴅᴀʙʟᴇ ʀᴇᴄᴏʀᴅ";
+} else if (Array.isArray(chans)) {
   chansLines = chans.length + " entr" + (chans.length === 1 ? "y" : "ies");
   for (var i = 0; i < chans.length; i++) {
     var c = chans[i] || {};
@@ -66,7 +77,7 @@ if (Array.isArray(chans)) {
 }
 
 var lines = [
-  "🛠 <b>ᴠ2.3 ᴅᴇʙᴜɢ — ᴄᴜʀʀᴇɴᴛ ᴄᴏɴꜰɪɢ</b>",
+  "🛠 <b>ᴠ2.4 ᴅᴇʙᴜɢ — ᴄᴜʀʀᴇɴᴛ ᴄᴏɴꜰɪɢ</b>",
   "",
   "<b>ɪᴅᴇɴᴛɪᴛʏ</b>",
   "• ᴏᴡɴᴇʀ_ɪᴅ: <code>" + show("cfg_owner_id") + "</code>",
@@ -90,8 +101,8 @@ var lines = [
   "<b>ᴏᴛʜᴇʀ</b>",
   "• ᴀᴜᴛᴏ_sᴛᴏʀᴇ:  <code>" + show("cfg_auto_store") + "</code>",
   "• ʙᴄᴀsᴛ_ʙᴛɴs: <code>" + show("cfg_bcast_buttons") + "</code>",
-  "• ᴄᴏɴꜰɪɢ_sᴛᴀᴍᴘ (ꜰɪʀsᴛ 60 ᴄʜᴀʀs): <code>" +
-    String(show("cfg_config_json")).substring(0, 60) + "</code>",
+  "• ᴄᴏɴꜰɪɢ ꜱᴛᴀᴍᴘ (ᴠ2.4, ᴘʟᴀɪɴ ꜱᴛʀɪɴɢ): <code>" +
+    show("cfg_config_stamp") + "</code>",
   "",
   "<b>ᴅɪᴀɢɴᴏsᴛɪᴄs</b>",
   "• ʟᴀsᴛ_ᴀᴘᴘʟʏ_ᴇʀʀᴏʀ: <code>" + show("cfg_last_apply_error") + "</code>"

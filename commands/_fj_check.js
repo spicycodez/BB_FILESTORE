@@ -34,8 +34,14 @@ if (!user || !user.telegramid) { return; }
 var tid = user.telegramid;
 var phase = (options && options.phase) ? String(options.phase) : "start";
 
-var channels = Bot.getProp("cfg_fj_channels", []);
-if (!Array.isArray(channels)) { channels = []; } // corrupted value = no gate
+// V2.4: guarded read — an unreadable/poisoned cfg_fj_channels record
+// (possible leftover from the pre-V2.2 untyped writes) degrades to
+// "no gate" instead of crashing the whole /start flow.
+var channels = [];
+try {
+  var rawChannels = Bot.getProp("cfg_fj_channels", []);
+  if (Array.isArray(rawChannels)) { channels = rawChannels; }
+} catch (eChans) { channels = []; } // unreadable record = no gate
 
 // ------------------------------------------------------------------
 // No channels configured — go straight to the render (welcome path).

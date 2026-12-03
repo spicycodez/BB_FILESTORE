@@ -37,7 +37,16 @@ if (!id || !/^[A-Z0-9]{5,8}$/.test(id)) {
   return;
 }
 
-var storage = Bot.getProp("cfg_storage_channel", "");
+// V2.4: guarded reads — a poisoned property record must never kill
+// file delivery.
+function safeGet(name, def) {
+  try {
+    var v = Bot.getProp(name, def);
+    return (v === undefined || v === null) ? def : v;
+  } catch (e) { return def; }
+}
+
+var storage = safeGet("cfg_storage_channel", "");
 if (!storage) {
   Api.sendMessage({
     chat_id: dest,
@@ -47,7 +56,7 @@ if (!storage) {
   return;
 }
 
-var rec = Bot.getProp("fs_idx:" + id, null);
+var rec = safeGet("fs_idx:" + id, null);
 if (!rec || !Array.isArray(rec.m) || !rec.m.length) {
   Api.sendMessage({
     chat_id: dest,
@@ -77,7 +86,8 @@ try {
 
 if (user) {
   // Delivery complete — clear any pending delivery from the gate flow.
-  Bot.setProp({ name: "u_pend_deliv", value: null, type: "json", user_telegramid: user.telegramid });
+  // V2.4: clear with "" (plain string), never a null value.
+  Bot.setProp({ name: "u_pend_deliv", value: "", user_telegramid: user.telegramid });
 }
 
 // ------------------------------------------------------------------

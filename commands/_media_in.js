@@ -47,9 +47,23 @@ if (request && (request.message_id !== undefined || request.photo || request.doc
 }
 if (!msg) { return; }
 
-var owner   = String(Bot.getProp("cfg_owner_id", "") || "");
+// V2.4: guarded reads — the wildcard runs for EVERY unmatched update
+// (BB's "Unknown command" scenario); it must be the last command that
+// can ever crash.
+function safeGet(name, def) {
+  try {
+    var v = Bot.getProp(name, def);
+    return (v === undefined || v === null) ? def : v;
+  } catch (e) { return def; }
+}
+
+var owner   = String(safeGet("cfg_owner_id", "") || "");
 var isOwner = owner !== "" && String(user.telegramid) === owner;
-var mode    = Bot.getProp({ name: "u_mode", user_telegramid: user.telegramid, default_value: { m: "none" } });
+var mode    = { m: "none" };
+try {
+  var rawMode = Bot.getProp({ name: "u_mode", user_telegramid: user.telegramid, default_value: { m: "none" } });
+  if (rawMode && rawMode.m) { mode = rawMode; }
+} catch (eMode) { mode = { m: "none" }; }
 
 // ------------------------------------------------------------------
 // Media?
@@ -71,7 +85,7 @@ if (isMedia) {
   }
 
   // 2. Storage upload (upload mode or auto-store enabled)
-  var auto = Bot.getProp("cfg_auto_store", { enabled: true });
+  var auto = safeGet("cfg_auto_store", { enabled: true });
   if (mode.m === "upload" || auto.enabled !== false) {
     var mgid = msg.media_group_id ? String(msg.media_group_id) : "";
     if (mgid) {

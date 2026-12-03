@@ -75,7 +75,7 @@ Every interface message (Main Welcome, Force Join) is tracked in a user-scoped p
 
 ## Configuration engine
 
-`/config` holds the whole `CONFIG` block (owner ID, storage channel, bot username, Force Join channels, photos, texts, switches). It is invoked by `/start` as a chained command: by the time it routes the interface decision, all derived `cfg_*` properties are guaranteed applied — even on the very first `/start` after a Git Import. The diff (`cfg_config_json` fingerprint) makes re-application cost one property read when nothing changed. Interface decisions themselves are **scheduled** (`Bot.run` with `run_after`), so command chains stay shallow.
+`/config` holds the whole `CONFIG` block (owner ID, storage channel, bot username, Force Join channels, photos, texts, switches). It is invoked by `/start` as a chained command: by the time it routes the interface decision, all derived `cfg_*` properties are guaranteed applied — even on the very first `/start` after a Git Import. The diff (`cfg_config_stamp` fingerprint — V2.4: a plain string, never json-typed) makes re-application cost one property read when nothing changed. Interface decisions themselves are **scheduled** (`Bot.run` with `run_after`), so command chains stay shallow.
 
 ## Broadcast
 

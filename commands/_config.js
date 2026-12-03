@@ -171,18 +171,60 @@ var CONFIG = {
 // one-time re-apply of every cfg_* property after a Git Import even
 // when CONFIG itself did not change.
 // ------------------------------------------------------------------
-var APPLY_VERSION = "v2.3";
+var APPLY_VERSION = "v2.4";
 
-var stamp = "";
+// ------------------------------------------------------------------
+// V2.4 ROOT-CAUSE FIX — "Can not parse JSON property 'cfg_config_json'
+// with undefined value: undefined".
+//
+// V2.0–V2.3 stored the change-stamp — a STRING like "v2.3|{…json…}"
+// — with the explicit "json" type. Bots.Business expects an OBJECT
+// for json-typed properties ("pass the object itself"), and the
+// "v2.3|" prefix is not valid JSON anyway: the stored record turned
+// UNREADABLE, and every /start after the first apply crashed on the
+// read below — BEFORE the Force Join chain ever got to run. That
+// single poisoned record is why every fix so far "still showed the
+// same" error message.
+//
+// V2.4 therefore:
+//   1. uses a NEW property name ("cfg_config_stamp") — a fresh, clean
+//      record; the old cfg_config_json record is never read again;
+//   2. stores a SHORT HASH STRING with NO explicit type (plain string
+//      inference — the safest storage form there is);
+//   3. wraps EVERY property read in try/catch, so no record — however
+//      corrupted — can ever kill /start again.
+// ------------------------------------------------------------------
+function cfgStampHash(s) {
+  var h = 5381;
+  for (var i = 0; i < s.length; i++) {
+    h = ((h << 5) + h + s.charCodeAt(i)) & 0xffffffff;
+  }
+  return (h >>> 0).toString(16);
+}
+
+var cfgStr = "";
 try {
-  stamp = APPLY_VERSION + "|" + JSON.stringify(CONFIG);
+  cfgStr = JSON.stringify(CONFIG);
 } catch (eStamp) {
   // CONFIG is not serializable — most likely a syntax error in the
   // CONFIG block, or a value that has no JSON representation.
-  stamp = APPLY_VERSION + "|__unserializable__";
+  cfgStr = "__unserializable__";
+}
+var stamp = APPLY_VERSION + "-" + cfgStampHash(APPLY_VERSION + "|" + cfgStr);
+
+// Safe read of the applied stamp. An unreadable record counts as
+// "not applied" -> one clean, idempotent re-apply.
+function readAppliedStamp() {
+  try {
+    var applied = Bot.getProp("cfg_config_stamp", "");
+    if (applied === undefined || applied === null) { return ""; }
+    return String(applied);
+  } catch (eRead) {
+    return ""; // unreadable/poisoned record -> force re-apply
+  }
 }
 
-if (Bot.getProp("cfg_config_json", "") !== stamp) {
+if (readAppliedStamp() !== stamp) {
 
  try {
   Bot.setProp("cfg_owner_id", String(CONFIG.OWNER_ID || ""));
@@ -192,10 +234,10 @@ if (Bot.getProp("cfg_config_json", "") !== stamp) {
     // Owner typo tolerance: accept a bare channel id and keep going.
     storageCh = "@" + storageCh;
   }
-  Bot.setProp("cfg_storage_channel", storageCh || null);
+  Bot.setProp("cfg_storage_channel", storageCh);
 
   var botUname = String(CONFIG.BOT_USERNAME || "").trim().replace(/^@/, "");
-  Bot.setProp("cfg_bot_username", botUname || null);
+  Bot.setProp("cfg_bot_username", botUname);
 
   // V2.2 FIX: sanitize every Force Join entry and store the array with
   // the explicit "json" type. Sanitizing here guarantees that
@@ -216,12 +258,15 @@ if (Bot.getProp("cfg_config_json", "") !== stamp) {
   }
   Bot.setProp("cfg_fj_channels", fjClean, "json");
 
-  Bot.setProp("cfg_fj_photo", String(CONFIG.FJ_PHOTO || "").trim() || null);
+  // V2.4: "empty" is written as "" (plain string), never as null —
+  // null writes created records BB cannot read back. A saved "" is
+  // false-like, so every reader's default kicks in automatically.
+  Bot.setProp("cfg_fj_photo", String(CONFIG.FJ_PHOTO || "").trim());
 
   // V2.1 FIX: the welcome photo was never written in V1/V2 — the reader
   // in _fj_render.js always saw the default "". Write it now so the
   // WELCOME_PHOTO config value actually takes effect.
-  Bot.setProp("cfg_welcome_photo", String(CONFIG.WELCOME_PHOTO || "").trim() || null);
+  Bot.setProp("cfg_welcome_photo", String(CONFIG.WELCOME_PHOTO || "").trim());
 
   // V2: text keys no longer include owner_text / support_text — those
   // sections are gone (Owner and Support are URL buttons now).
@@ -237,17 +282,17 @@ if (Bot.getProp("cfg_config_json", "") !== stamp) {
   };
   for (var t = 0; t < textKeys.length; t++) {
     var val = String(textVals[textKeys[t]] || "").trim();
-    Bot.setProp("cfg_" + textKeys[t], val || null);
+    Bot.setProp("cfg_" + textKeys[t], val);
   }
 
   // V2 NEW: direct URL buttons on the main menu.
-  Bot.setProp("cfg_owner_url",   String(CONFIG.OWNER_URL   || "").trim() || null);
-  Bot.setProp("cfg_support_url", String(CONFIG.SUPPORT_URL || "").trim() || null);
+  Bot.setProp("cfg_owner_url",   String(CONFIG.OWNER_URL   || "").trim());
+  Bot.setProp("cfg_support_url", String(CONFIG.SUPPORT_URL || "").trim());
 
   // V2: clear any stale owner_text / support_text from a V1 import so
   // nothing in the bot reads back the old values by mistake.
-  Bot.setProp("cfg_owner_text",   null);
-  Bot.setProp("cfg_support_text", null);
+  Bot.setProp("cfg_owner_text",   "");
+  Bot.setProp("cfg_support_text", "");
 
   // V2.2 FIX: arrays MUST be stored with the explicit "json" type
   // (BB docs: "Do not depend on array type inference").
@@ -256,14 +301,17 @@ if (Bot.getProp("cfg_config_json", "") !== stamp) {
   if (bcBtns) {
     Bot.setProp("cfg_bcast_buttons", bcBtns, "json");
   } else {
-    Bot.setProp("cfg_bcast_buttons", null); // delete / no buttons
+    Bot.setProp("cfg_bcast_buttons", ""); // no buttons ("" reads back falsy)
   }
 
   // V2.2 FIX: objects too get the explicit "json" type for safety.
   Bot.setProp("cfg_auto_store", { enabled: CONFIG.AUTO_STORE !== false }, "json");
   Bot.setProp("cfg_gate_links", { enabled: CONFIG.GATE_LINKS !== false }, "json");
 
-  Bot.setProp("cfg_config_json", stamp, "json");
+  // V2.4: the stamp is a SHORT PLAIN STRING in a NEW property — never
+  // store a string with the "json" type (that is exactly what poisoned
+  // the old cfg_config_json record and crashed every /start).
+  Bot.setProp("cfg_config_stamp", stamp);
  } catch (eApply) {
   // Something inside the apply block threw. Record the error message
   // on a debug property so the owner can inspect it with /debug, then
@@ -291,9 +339,16 @@ if (payload && payload.toLowerCase() !== "pvt" &&
 
   var fileId = payload.toUpperCase();
 
-  var chans = Bot.getProp("cfg_fj_channels", []);
-  if (!Array.isArray(chans)) { chans = []; } // V2.2: corrupted value = no gate
-  var gate  = Bot.getProp("cfg_gate_links", { enabled: true });
+  var chans = [];
+  try {
+    var rawChans = Bot.getProp("cfg_fj_channels", []);
+    if (Array.isArray(rawChans)) { chans = rawChans; }
+  } catch (eChans) { chans = []; } // unreadable record = no gate
+  var gate = { enabled: true };
+  try {
+    var rawGate = Bot.getProp("cfg_gate_links", { enabled: true });
+    if (rawGate && rawGate.enabled !== undefined) { gate = rawGate; }
+  } catch (eGate) { gate = { enabled: true }; } // unreadable = default ON
 
   if (chans.length > 0 && gate.enabled !== false) {
     // Gate applies: remember the file and deliver it automatically

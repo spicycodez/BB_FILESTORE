@@ -33,8 +33,30 @@ if (!user || !user.telegramid) { return; }
 var tid      = user.telegramid;
 var phase    = (options && options.phase) ? String(options.phase) : "start";
 var chatId   = (chat && chat.chatid) ? chat.chatid : tid; // private chat id == user id
-var channels = Bot.getProp("cfg_fj_channels", []);
-if (!Array.isArray(channels)) { channels = []; } // corrupted value = no gate
+
+// ------------------------------------------------------------------
+// V2.4 guarded property reads. A poisoned/unreadable record (the
+// cfg_config_json crash class) must degrade to its default — it can
+// never crash the interface again.
+// ------------------------------------------------------------------
+function safeGet(name, def) {
+  try {
+    var v = Bot.getProp(name, def);
+    return (v === undefined || v === null) ? def : v;
+  } catch (e) { return def; }
+}
+function safeGetU(name, def) {
+  try {
+    var v = Bot.getProp({ name: name, user_telegramid: tid, default_value: def });
+    return (v === undefined || v === null) ? def : v;
+  } catch (e) { return def; }
+}
+
+var channels = [];
+try {
+  var rawChannels = Bot.getProp("cfg_fj_channels", []);
+  if (Array.isArray(rawChannels)) { channels = rawChannels; }
+} catch (eChans) { channels = []; } // unreadable record = no gate
 
 // ------------------------------------------------------------------
 // Unicode small caps — the bot-wide text style. Applied at runtime to
@@ -110,7 +132,7 @@ function slotAt(parts, i) {
 }
 
 function deleteFjMessage() {
-  var m = Bot.getProp({ name: "u_fj_msg", user_telegramid: tid, default_value: null });
+  var m = safeGetU("u_fj_msg", null);
   if (m && m.chat_id && m.message_id) {
     Api.deleteMessage({
       chat_id: m.chat_id,
@@ -118,23 +140,25 @@ function deleteFjMessage() {
       on_error: "/sys_ignore"
     });
   }
-  Bot.setProp({ name: "u_fj_msg", value: null, type: "json", user_telegramid: tid });
+  // V2.4: clear with "" (plain string), never a null value.
+  Bot.setProp({ name: "u_fj_msg", value: "", user_telegramid: tid });
 }
 
 function renderWelcome() {
   // One self-updating main menu message: delete the stale one, send fresh.
-  var m = Bot.getProp({ name: "u_menu_msg", user_telegramid: tid, default_value: null });
+  var m = safeGetU("u_menu_msg", null);
   if (m && m.chat_id && m.message_id) {
     Api.deleteMessage({
       chat_id: m.chat_id,
       message_id: m.message_id,
       on_error: "/sys_ignore"
     });
-    Bot.setProp({ name: "u_menu_msg", value: null, type: "json", user_telegramid: tid });
+    // V2.4: clear with "" (plain string), never a null value.
+    Bot.setProp({ name: "u_menu_msg", value: "", user_telegramid: tid });
   }
 
-  var photo = Bot.getProp("cfg_welcome_photo", "");
-  var text  = Bot.getProp("cfg_welcome_text", DEFAULT_WELCOME_TEXT);
+  var photo = safeGet("cfg_welcome_photo", "");
+  var text  = safeGet("cfg_welcome_text", DEFAULT_WELCOME_TEXT);
   var MAIN_KB = buildMainKb();
 
   // Track the sent menu through the "fj_track" callback (no bb_options).
@@ -165,7 +189,7 @@ function renderWelcome() {
 }
 
 function buildFjContent(unjoined, verifyNote) {
-  var text = Bot.getProp("cfg_fj_text", DEFAULT_FJ_TEXT);
+  var text = safeGet("cfg_fj_text", DEFAULT_FJ_TEXT);
   var lines = [];
   var buttons = [];
 
@@ -199,7 +223,7 @@ function buildFjContent(unjoined, verifyNote) {
 }
 
 function sendFjMessage(content) {
-  var photo = Bot.getProp("cfg_fj_photo", "");
+  var photo = safeGet("cfg_fj_photo", "");
 
   // Track the sent Force Join message via "fj_track" (no bb_options).
   User.setProperty("u_track_kind",
@@ -229,7 +253,7 @@ function sendFjMessage(content) {
 }
 
 function editFjMessage(content) {
-  var m = Bot.getProp({ name: "u_fj_msg", user_telegramid: tid, default_value: null });
+  var m = safeGetU("u_fj_msg", null);
   if (!m || !m.chat_id || !m.message_id) { sendFjMessage(content); return; }
   if (m.kind === "photo") {
     Api.editMessageCaption({
@@ -286,7 +310,7 @@ if (channels.length === 0 || unjoined.length === 0) {
   deleteFjMessage();
 
   if (phase === "verify") {
-    var okText = Bot.getProp("cfg_verified_text",
+    var okText = safeGet("cfg_verified_text",
       "✅ <b>ᴠᴇʀɪꜰɪᴄᴀᴛɪᴏɴ ꜱᴜᴄᴄᴇꜱꜱꜰᴜʟ!</b>\n\nᴛʜᴀɴᴋꜱ ꜰᴏʀ ᴊᴏɪɴɪɴɢ — ʏᴏᴜ ɴᴏᴡ ʜᴀᴠᴇ ꜰᴜʟʟ ᴀᴄᴄᴇꜱꜱ.");
     Api.sendMessage({
       chat_id: chatId,
@@ -299,9 +323,10 @@ if (channels.length === 0 || unjoined.length === 0) {
   renderWelcome();
 
   // Pending file delivery (deep link opened before verification).
-  var pd = Bot.getProp({ name: "u_pend_deliv", user_telegramid: tid, default_value: null });
+  var pd = safeGetU("u_pend_deliv", null);
   if (pd && pd.id) {
-    Bot.setProp({ name: "u_pend_deliv", value: null, type: "json", user_telegramid: tid });
+    // V2.4: clear with "" (plain string), never a null value.
+    Bot.setProp({ name: "u_pend_deliv", value: "", user_telegramid: tid });
     Bot.runCommand("/get_files", { id: pd.id, dest: chatId });
   }
   return;

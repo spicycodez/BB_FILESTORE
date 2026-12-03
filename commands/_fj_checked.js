@@ -51,8 +51,12 @@ if (options && options.result && options.result.status) {
 // ------------------------------------------------------------------
 // Where are we in the chain?
 // ------------------------------------------------------------------
-var channels = Bot.getProp("cfg_fj_channels", []);
-if (!Array.isArray(channels)) { channels = []; }
+// V2.4: guarded read — see /fj_check. Must never throw.
+var channels = [];
+try {
+  var rawChannels = Bot.getProp("cfg_fj_channels", []);
+  if (Array.isArray(rawChannels)) { channels = rawChannels; }
+} catch (eChans) { channels = []; } // unreadable record = stop the chain cleanly
 
 var idx = parseInt(User.getProperty("u_fj_idx") || "0", 10);
 if (isNaN(idx) || idx < 0) { idx = 0; }
