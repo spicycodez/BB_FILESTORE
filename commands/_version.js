@@ -1,17 +1,17 @@
 /*CMD
 command: /version
-help: Print the deployed bot version — use to verify V2.1 was imported
+help: Print the deployed bot version — use to verify V2.3 was imported
 need_reply: false
 CMD*/
 
 /**
  * /version — simplest possible diagnostic. Sends one short message with
  * the deployed version string. Use this RIGHT AFTER a Git Import to
- * confirm V2.1 actually reached the bot:
+ * confirm V2.3 actually reached the bot:
  *
- *   • If you see "ᴠ2.1 — ʙʙ_ꜰɪʟᴇꜱᴛᴏʀᴇᴠ2"  →  V2.1 is deployed.
- *   • If you see nothing, an old error, or a V1-style reply  →  V2.1 is
- *     NOT deployed; redo Tools → Git Sync → Import from Git.
+ *   • If you see "ᴠ2.3 — ʙʙ_ꜰɪʟᴇꜱᴛᴏʀᴇᴠ2"  →  V2.3 is deployed.
+ *   • If you see nothing, an old error, or a V1/V2.2-style reply  →  V2.3
+ *     is NOT deployed; redo Tools → Git Sync → Import from Git.
  *
  * This command makes NO Api calls, reads NO properties, and has NO
  * dependencies on any other command — if it fails to reply, the problem
@@ -19,4 +19,4 @@ CMD*/
  * not a code bug.
  */
 
-Bot.sendMessage("ᴠ2.2 — ʙʙ_ꜰɪʟᴇꜱᴛᴏʀᴇᴠ2");
+Bot.sendMessage("ᴠ2.3 — ʙʙ_ꜰɪʟᴇꜱᴛᴏʀᴇᴠ2");

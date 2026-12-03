@@ -163,12 +163,18 @@ var CONFIG = {
 // the welcome path still worked. All array/object writes below now use
 // the explicit "json" type.
 //
+// ------------------------------------------------------------------
+// Apply configuration (only when it changed)
+//
+// V2.3: the /start → Force Join handover now uses Bot.runCommand
+// (immediate, keeps the user/chat context) instead of a scheduled
+// Bot.run. The whole force-join chain was rewritten to follow the
+// proven pattern of BB_TempMailBot — see commands/_fj_check.js.
 // APPLY_VERSION is baked into the change-stamp: bumping it forces a
 // one-time re-apply of every cfg_* property after a Git Import even
-// when CONFIG itself did not change — that is what repairs a corrupted
-// cfg_fj_channels left behind by V1/V2.1.
+// when CONFIG itself did not change.
 // ------------------------------------------------------------------
-var APPLY_VERSION = "v2.2";
+var APPLY_VERSION = "v2.3";
 
 var stamp = "";
 try {
@@ -302,22 +308,15 @@ if (payload && payload.toLowerCase() !== "pvt" &&
       user_telegramid: o.tid
     });
   } else {
-    // No gate: deliver immediately (scheduled = fresh execution chain).
-    Bot.run({
-      command: "/get_files",
-      run_after: 1,
-      user_telegramid: o.tid,
-      options: { id: fileId, dest: o.chat_id }
-    });
+    // No gate: deliver immediately. Direct runCommand — the delivery
+    // keeps this chain's user context (V2.3).
+    Bot.runCommand("/get_files", { id: fileId, dest: o.chat_id });
     return;
   }
 }
 
 // Plain /start (or gated payload) — fresh membership check. /fj_render
 // decides: Force Join interface (only un-joined channels) or Main Welcome.
-Bot.run({
-  command: "/fj_check",
-  run_after: 1,
-  label: "fjr:" + o.tid,
-  options: { tid: o.tid, chat_id: o.chat_id, phase: "start" }
-});
+// V2.3: direct runCommand keeps the user context — /fj_check fires the
+// getChatMember chain for the user pressing /start.
+Bot.runCommand("/fj_check", { phase: "start" });

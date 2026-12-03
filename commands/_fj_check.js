@@ -1,81 +1,82 @@
 /*CMD
 command: /fj_check
-help: Internal — fire async membership checks for all configured channels
+help: Internal — start a sequential membership check of all Force Join channels
 need_reply: false
 CMD*/
 
 /**
- * /fj_check — internal. Two invocation styles:
- *   - SCHEDULED from /config (start flow): options { tid, chat_id, phase } —
- *     scheduled executions have NO user/chat context, so everything comes
- *     from options.
- *   - NESTED from /fj_verify (Verify button): options { phase } with the
- *     caller's user/chat context available.
+ * /fj_check — internal. ALWAYS invoked with full user context via
+ * Bot.runCommand (never scheduled):
+ *   - from /config (plain /start or gated deep-link):  { phase: "start" }
+ *   - from /fj_verify (Verify button press):           { phase: "verify" }
  *
- * Fires one Api.getChatMember per configured channel. Results land in
- * /fj_checked (and errors are routed to the same command with ok:false).
- * Each result re-schedules /fj_render 2 seconds after the LAST callback,
- * so the render sees every slot. A 6-second backstop render covers the
- * case where a callback never arrives.
+ * V2.3 — COMPLETE REWRITE following the proven force-join pattern of
+ * BB_TempMailBot (https://github.com/spicycodez/BB_TempMailBot):
+ *   - checks run ONE AT A TIME, chained through on_result callbacks,
+ *     each callback firing the next getChatMember — no parallel calls,
+ *     no Bot.run scheduling, no labels, no clearRunAfter, no bb_options
+ *   - the on_result target is a NO-SLASH command name ("fj_checked"),
+ *     exactly like TempMailBot's  on_result: "check"
+ *   - progress lives in simple STRING user properties
+ *     (u_fj_phase / u_fj_idx / u_fj_res) via User.setProperty — the
+ *     exact write form TempMailBot uses in production
  *
- * IMPORTANT (Telegram rule): the bot must be an ADMINISTRATOR in every
- * force-join channel, otherwise getChatMember cannot inspect other users.
+ * IMPORTANT (Telegram rule): the bot must be able to see every force-join
+ * channel (for channels: the bot must be an ADMINISTRATOR), otherwise
+ * getChatMember cannot inspect other users and that channel shows a ⚠️
+ * mark on the Force Join screen.
  */
 
-var phase = (options && options.phase) ? String(options.phase) : "start";
-var tid   = (options && options.tid)   ? options.tid   : (user ? user.telegramid : 0);
-var chatId = (options && options.chat_id) ? options.chat_id
-           : (chat ? chat.chatid : tid);
+// This command needs the user context it is chained with. If it is ever
+// reached without one there is nothing it can safely do — return quietly.
+if (!user || !user.telegramid) { return; }
 
-if (!tid || !chatId) { return; }
+var tid = user.telegramid;
+var phase = (options && options.phase) ? String(options.phase) : "start";
 
 var channels = Bot.getProp("cfg_fj_channels", []);
+if (!Array.isArray(channels)) { channels = []; } // corrupted value = no gate
 
-// V2.2: a corrupted (non-array) value must never crash the check loop —
-// treat it as "no channels configured" and show the welcome instead.
-if (!Array.isArray(channels)) { channels = []; }
-
+// ------------------------------------------------------------------
+// No channels configured — go straight to the render (welcome path).
+// ------------------------------------------------------------------
 if (!channels.length) {
-  // Nothing to check — go straight to the render (welcome path).
-  Bot.clearRunAfter({ label: "fjr:" + tid });
-  Bot.run({
-    command: "/fj_render",
-    run_after: 1,
-    label: "fjr:" + tid,
-    options: { tid: tid, chat_id: chatId, phase: phase }
-  });
+  Bot.runCommand("/fj_render", { phase: phase });
   return;
 }
 
-// Remember when this check round started (used by /fj_render to detect
-// missing slots) and which phase it belongs to.
-Bot.setProp({
-  name: "fjt:" + tid,
-  value: { t: Date.now(), phase: phase, chat_id: chatId },
-  type: "json"
-});
+// ------------------------------------------------------------------
+// Reset this user's check state, then fire the FIRST membership check.
+// Subsequent checks are chained by the "fj_checked" callback command.
+// u_fj_res records one digit per channel:
+//   "1" = joined   "0" = not joined   "2" = check error (shown with ⚠️)
+// ------------------------------------------------------------------
+User.setProperty("u_fj_phase", phase, "string");
+User.setProperty("u_fj_idx", "0", "string");
+User.setProperty("u_fj_res", "", "string");
 
-for (var i = 0; i < channels.length; i++) {
-  var ch = channels[i] || {};
-  // V2.2: never fire getChatMember for a malformed entry — chat_id
-  // must exist or the Api proxy throws and kills the whole command.
-  if (!ch.id) { continue; }
-  Api.getChatMember({
-    chat_id: ch.id,
-    user_id: tid,
-    on_result: "/fj_checked",
-    on_error: "/fj_checked",
-    bb_options: { i: i, tid: tid, chat_id: chatId, phase: phase, ok: true }
-  });
+var first = 0;
+// Skip malformed leading entries (defensive — /config already sanitizes).
+while (first < channels.length && !(channels[first] && channels[first].id)) {
+  var pad = String(User.getProperty("u_fj_res") || "");
+  pad = (pad === "" ? [] : pad.split(","));
+  pad[first] = "2";
+  User.setProperty("u_fj_res", pad.join(","), "string");
+  first++;
 }
 
-// Backstop: if some callback never arrives, still render after 6 seconds.
-// Every arriving callback re-clears and re-schedules this label, so the
-// effective render happens 2s after the last callback.
-Bot.clearRunAfter({ label: "fjr:" + tid });
-Bot.run({
-  command: "/fj_render",
-  run_after: 6,
-  label: "fjr:" + tid,
-  options: { tid: tid, chat_id: chatId, phase: phase }
+if (first >= channels.length) {
+  // Every entry malformed — nothing checkable, render (all unjoined).
+  Bot.runCommand("/fj_render", { phase: phase });
+  return;
+}
+
+User.setProperty("u_fj_idx", String(first), "string");
+
+// TempMailBot-proven call shape: chat_id + user_id + on_result, nothing else.
+Api.getChatMember({
+  chat_id: channels[first].id,
+  user_id: tid,
+  on_result: "fj_checked",
+  on_error: "fj_checked"
 });

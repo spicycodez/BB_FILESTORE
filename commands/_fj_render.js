@@ -5,12 +5,12 @@ need_reply: false
 CMD*/
 
 /**
- * /fj_render — internal, runs scheduled (no user/chat context — all sends
- * use explicit chat_id). Called with options: { tid, chat_id, phase }.
- *   phase "start"  : fresh /start check  -> FJ interface OR Main Welcome
- *   phase "verify" : Verify button check -> partial FJ edit OR success +
- *                    separate welcome, then pending file delivery
- *   phase "new"    : force a fresh FJ message (used by /fj_fallback)
+ * /fj_render — internal. ALWAYS invoked with full user context via
+ * Bot.runCommand (never scheduled — no labels, no run_after):
+ *   - from /fj_check   when no channels are configured
+ *   - from "fj_checked" when every channel has been checked
+ *   - from "fj_new"     when a Verify edit failed (phase "new" — the
+ *                       fresh results are still in u_fj_res)
  *
  * PRD rules implemented here:
  *  - Only channels NOT joined are displayed, in two-column buttons.
@@ -20,26 +20,21 @@ CMD*/
  *  - Main menu operates as one self-updating message (tracked in
  *    u_menu_msg; every navigation edits that same message).
  *
- * V2 CHANGE: the main menu's Owner and Support buttons are now DIRECT
- * URL buttons (cfg_owner_url / cfg_support_url). They open the link
- * immediately — no in-bot text screen. If a URL is empty, that button
- * is omitted from the row entirely.
+ * V2.3: results come from the user's STRING property u_fj_res
+ * ("1" joined · "0" not joined · "2" error ⚠️) written sequentially by
+ * the "fj_checked" callback chain. Interface sends are tracked through
+ * the no-slash "fj_track" callback + the u_track_kind flag — no
+ * bb_options anywhere (pattern copied from the working BB_TempMailBot
+ * force join).
  */
 
-if (!options || !options.tid) { return; }
+if (!user || !user.telegramid) { return; }
 
-var tid     = options.tid;
-var phase   = String(options.phase || "start");
-var chatId  = options.chat_id;
+var tid      = user.telegramid;
+var phase    = (options && options.phase) ? String(options.phase) : "start";
+var chatId   = (chat && chat.chatid) ? chat.chatid : tid; // private chat id == user id
 var channels = Bot.getProp("cfg_fj_channels", []);
-
-// V2.2: a corrupted (non-array) value must never crash the render —
-// treat it as "no channels configured" (welcome path).
-if (!Array.isArray(channels)) { channels = []; }
-
-var fjt = Bot.getProp("fjt:" + tid, null);
-if (!chatId && fjt) { chatId = fjt.chat_id; }
-if (!chatId) { chatId = tid; } // private chat id == user telegram id
+if (!Array.isArray(channels)) { channels = []; } // corrupted value = no gate
 
 // ------------------------------------------------------------------
 // Unicode small caps — the bot-wide text style. Applied at runtime to
@@ -75,12 +70,9 @@ var DEFAULT_WELCOME_TEXT =
   "⬆️ ᴛᴀᴘ <b>ᴜᴘʟᴏᴀᴅ ꜰɪʟᴇꜱ</b> ᴛᴏ ʙᴇɢɪɴ — ᴏʀ ꜱɪᴍᴘʟʏ ꜱᴇɴᴅ ᴍᴇ ᴀɴʏ ꜰɪʟᴇ.\n" +
   "🔗 ᴀɴʏᴏɴᴇ ᴡɪᴛʜ ʏᴏᴜʀ ʟɪɴᴋ ɢᴇᴛꜱ ᴛʜᴇ ᴏʀɪɢɪɴᴀʟ ꜰɪʟᴇꜱ ʙᴀᴄᴋ.";
 
-// V2: build the main keyboard dynamically. Owner and Support are URL
-// buttons (open the link directly). Empty URL = omit that button.
-// V2.1: wrapped in try/catch — if anything throws (e.g. Bot.getProp
-// misbehaves), fall back to a minimal hardcoded keyboard so the menu
-// still renders instead of triggering the "😅 Something went wrong…"
-// error command.
+// V2: Owner and Support are DIRECT URL buttons on the main keyboard.
+// Empty URL = omit that button. Wrapped in try/catch so a bad getProp
+// can never kill the menu — fall back to the minimal hardcoded keyboard.
 function buildMainKb() {
   try {
     var row1 = [
@@ -108,19 +100,13 @@ function buildMainKb() {
 // ------------------------------------------------------------------
 // Local helpers
 // ------------------------------------------------------------------
-function isJoined(slot) {
-  if (!slot) { return false; }
-  if (slot.s === "error") { return false; } // unknown -> force re-join (safe)
-  if (slot.s === "creator" || slot.s === "administrator" || slot.s === "member") { return true; }
-  if (slot.s === "restricted" && slot.im === true) { return true; }
-  return false;
-}
 
-function clearCheckState() {
-  for (var i = 0; i < channels.length; i++) {
-    Bot.setProp("fjs:" + tid + ":" + i, null);
-  }
-  Bot.setProp("fjt:" + tid, null);
+// One result digit → { joined, err }. Missing digit = not joined.
+function slotAt(parts, i) {
+  var v = parts[i];
+  if (v === "1") { return { joined: true,  err: false }; }
+  if (v === "2") { return { joined: false, err: true  }; }
+  return { joined: false, err: false }; // "0", stale or missing
 }
 
 function deleteFjMessage() {
@@ -151,6 +137,10 @@ function renderWelcome() {
   var text  = Bot.getProp("cfg_welcome_text", DEFAULT_WELCOME_TEXT);
   var MAIN_KB = buildMainKb();
 
+  // Track the sent menu through the "fj_track" callback (no bb_options).
+  User.setProperty("u_track_kind",
+    photo ? "menu_photo" : "menu_text", "string");
+
   if (photo) {
     Api.sendPhoto({
       chat_id: tid,
@@ -158,9 +148,8 @@ function renderWelcome() {
       caption: text,
       parse_mode: "HTML",
       reply_markup: MAIN_KB,
-      on_result: "/sys_track",
-      on_error: "/sys_ignore",
-      bb_options: { kind: "menu", mkind: "photo", tid: tid }
+      on_result: "fj_track",
+      on_error: "/sys_ignore"
     });
   } else {
     Api.sendMessage({
@@ -169,9 +158,8 @@ function renderWelcome() {
       parse_mode: "HTML",
       disable_web_page_preview: true,
       reply_markup: MAIN_KB,
-      on_result: "/sys_track",
-      on_error: "/sys_ignore",
-      bb_options: { kind: "menu", mkind: "text", tid: tid }
+      on_result: "fj_track",
+      on_error: "/sys_ignore"
     });
   }
 }
@@ -212,6 +200,11 @@ function buildFjContent(unjoined, verifyNote) {
 
 function sendFjMessage(content) {
   var photo = Bot.getProp("cfg_fj_photo", "");
+
+  // Track the sent Force Join message via "fj_track" (no bb_options).
+  User.setProperty("u_track_kind",
+    photo ? "fj_photo" : "fj_text", "string");
+
   if (photo) {
     Api.sendPhoto({
       chat_id: chatId,
@@ -219,9 +212,8 @@ function sendFjMessage(content) {
       caption: content.text,
       parse_mode: "HTML",
       reply_markup: content.markup,
-      on_result: "/sys_track",
-      on_error: "/sys_ignore",
-      bb_options: { kind: "fj", mkind: "photo", tid: tid }
+      on_result: "fj_track",
+      on_error: "/sys_ignore"
     });
   } else {
     Api.sendMessage({
@@ -230,9 +222,8 @@ function sendFjMessage(content) {
       parse_mode: "HTML",
       disable_web_page_preview: true,
       reply_markup: content.markup,
-      on_result: "/sys_track",
-      on_error: "/sys_ignore",
-      bb_options: { kind: "fj", mkind: "text", tid: tid }
+      on_result: "fj_track",
+      on_error: "/sys_ignore"
     });
   }
 }
@@ -247,8 +238,7 @@ function editFjMessage(content) {
       caption: content.text,
       parse_mode: "HTML",
       reply_markup: content.markup,
-      on_error: "/fj_fallback",
-      bb_options: { tid: tid, chat_id: chatId }
+      on_error: "fj_new"
     });
   } else {
     Api.editMessageText({
@@ -258,62 +248,33 @@ function editFjMessage(content) {
       parse_mode: "HTML",
       disable_web_page_preview: true,
       reply_markup: content.markup,
-      on_error: "/fj_fallback",
-      bb_options: { tid: tid, chat_id: chatId }
+      on_error: "fj_new"
     });
   }
 }
 
 // ------------------------------------------------------------------
-// Collect slots (with a bounded wait for late callbacks)
-// ------------------------------------------------------------------
-var found = 0;
-for (var i = 0; i < channels.length; i++) {
-  var slot = Bot.getProp("fjs:" + tid + ":" + i, null);
-  if (slot) { found++; }
-}
-
-if (channels.length > 0 && found < channels.length) {
-  var started = fjt ? (fjt.t || Date.now()) : Date.now();
-  var tries   = fjt && fjt.tries ? fjt.tries : 0;
-  if (Date.now() - started < 5000 && tries < 4) {
-    // Some membership results have not arrived yet — wait a bit more.
-    Bot.setProp("fjt:" + tid, {
-      t: started, tries: tries + 1, chat_id: chatId
-    }, "json");
-    Bot.clearRunAfter({ label: "fjr:" + tid });
-    Bot.run({
-      command: "/fj_render",
-      run_after: 2,
-      label: "fjr:" + tid,
-      options: { tid: tid, chat_id: chatId, phase: phase }
-    });
-    return;
-  }
-  // Proceed anyway: missing slots behave like "not joined" (safe side).
-}
-
-// ------------------------------------------------------------------
-// Evaluate membership
+// Evaluate membership from u_fj_res (the sequential check chain has
+// already finished — no waiting, no retries, no scheduled renders).
 // ------------------------------------------------------------------
 var unjoined = [];
 var joinedCount = 0;
+var resStr  = String(User.getProperty("u_fj_res") || "");
+var resPart = (resStr === "") ? [] : resStr.split(",");
 for (var j = 0; j < channels.length; j++) {
   var ch = channels[j] || {};
-  var st = Bot.getProp("fjs:" + tid + ":" + j, null);
-  if (isJoined(st)) {
+  var sl = slotAt(resPart, j);
+  if (sl.joined) {
     joinedCount++;
   } else {
     unjoined.push({
       id: ch.id,
       title: ch.title,
       url: ch.url,
-      _err: st && st.s === "error"
+      _err: sl.err
     });
   }
 }
-
-clearCheckState();
 
 // ------------------------------------------------------------------
 // All joined -> Main Welcome (+ success message on verify)
@@ -341,12 +302,7 @@ if (channels.length === 0 || unjoined.length === 0) {
   var pd = Bot.getProp({ name: "u_pend_deliv", user_telegramid: tid, default_value: null });
   if (pd && pd.id) {
     Bot.setProp({ name: "u_pend_deliv", value: null, type: "json", user_telegramid: tid });
-    Bot.run({
-      command: "/get_files",
-      run_after: 2,
-      user_telegramid: tid,
-      options: { id: pd.id, dest: chatId }
-    });
+    Bot.runCommand("/get_files", { id: pd.id, dest: chatId });
   }
   return;
 }
