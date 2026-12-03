@@ -7,14 +7,24 @@ CMD*/
 /**
  * /fj_check — internal. ALWAYS invoked with full user context via
  * Bot.runCommand (never scheduled):
- *   - from /config (plain /start or gated deep-link):  { phase: "start" }
- *   - from /fj_verify (Verify button press):           { phase: "verify" }
+ *   - from /config (plain /start or gated deep-link):  { phase: "start", pendId? }
+ *   - from /fj_verify (Verify button press):           { phase: "verify", pendId? }
+ *
+ * V2.8: pendId (the file id awaiting delivery, if the user clicked a
+ * unique link) is forwarded to /fj_render via TWO paths:
+ *   - directly through Bot.runCommand options (sync hops)
+ *   - via bb_options on Api.getChatMember (async hop to fj_checked),
+ *     which BB forwards to the on_result callback (confirmed by the
+ *     MembershipChecker library docs)
+ * AND mirrored in the bot-level property fs_deliv:<tid> as a safety net
+ * (fj_checked / /fj_render fall back to reading it if the in-flight
+ * pendId is missing).
  *
  * V2.3 — COMPLETE REWRITE following the proven force-join pattern of
  * BB_TempMailBot (https://github.com/spicycodez/BB_TempMailBot):
  *   - checks run ONE AT A TIME, chained through on_result callbacks,
  *     each callback firing the next getChatMember — no parallel calls,
- *     no Bot.run scheduling, no labels, no clearRunAfter, no bb_options
+ *     no Bot.run scheduling, no labels, no clearRunAfter
  *   - the on_result target is a NO-SLASH command name ("fj_checked"),
  *     exactly like TempMailBot's  on_result: "check"
  *   - progress lives in simple STRING user properties
@@ -33,6 +43,13 @@ if (!user || !user.telegramid) { return; }
 
 var tid = user.telegramid;
 var phase = (options && options.phase) ? String(options.phase) : "start";
+// V2.8: pending file id (from /config on a link click, or from /fj_verify
+// when the Verify button carried it in callback_data). Empty for plain /start.
+var pendId = "";
+if (options && options.pendId) {
+  var p = String(options.pendId).trim();
+  if (p && /^[A-Za-z0-9_-]{1,64}$/.test(p)) { pendId = p.toUpperCase(); }
+}
 
 // V2.4: guarded read — an unreadable/poisoned cfg_fj_channels record
 // (possible leftover from the pre-V2.2 untyped writes) degrades to
@@ -45,9 +62,10 @@ try {
 
 // ------------------------------------------------------------------
 // No channels configured — go straight to the render (welcome path).
+// V2.8: forward pendId so /fj_render can still deliver the file.
 // ------------------------------------------------------------------
 if (!channels.length) {
-  Bot.runCommand("/fj_render", { phase: phase });
+  Bot.runCommand("/fj_render", { phase: phase, pendId: pendId });
   return;
 }
 
@@ -73,16 +91,19 @@ while (first < channels.length && !(channels[first] && channels[first].id)) {
 
 if (first >= channels.length) {
   // Every entry malformed — nothing checkable, render (all unjoined).
-  Bot.runCommand("/fj_render", { phase: phase });
+  Bot.runCommand("/fj_render", { phase: phase, pendId: pendId });
   return;
 }
 
 User.setProperty("u_fj_idx", String(first), "string");
 
-// TempMailBot-proven call shape: chat_id + user_id + on_result, nothing else.
+// TempMailBot-proven call shape + V2.8 bb_options forwarding the pendId
+// through the async getChatMember hop. fj_checked reads it from
+// options.bb_options.pendId (and falls back to fs_deliv:<tid>).
 Api.getChatMember({
   chat_id: channels[first].id,
   user_id: tid,
   on_result: "fj_checked",
-  on_error: "fj_checked"
+  on_error: "fj_checked",
+  bb_options: { pendId: pendId }
 });

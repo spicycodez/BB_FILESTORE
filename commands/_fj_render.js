@@ -34,6 +34,28 @@ var tid      = user.telegramid;
 var phase    = (options && options.phase) ? String(options.phase) : "start";
 var chatId   = (chat && chat.chatid) ? chat.chatid : tid; // private chat id == user id
 
+// V2.8: pending file id (the unique-link payload that triggered this
+// /start). Forwarded through the chain via Bot.runCommand options
+// (sync hops) + bb_options on getChatMember (async hop). Fallback to
+// the bot-level property fs_deliv:<tid> (same Bot.getProp pattern as
+// cfg_fj_channels below) if neither carried it.
+var pendId = "";
+if (options && options.pendId) {
+  try {
+    var pOpt = String(options.pendId).trim();
+    if (pOpt && /^[A-Za-z0-9_-]{1,64}$/.test(pOpt)) { pendId = pOpt.toUpperCase(); }
+  } catch (eOpt) { pendId = ""; }
+}
+if (!pendId) {
+  try {
+    var mp = Bot.getProp("fs_deliv:" + tid, "");
+    if (mp) {
+      var mps = String(mp).trim();
+      if (mps && /^[A-Za-z0-9_-]{1,64}$/.test(mps)) { pendId = mps.toUpperCase(); }
+    }
+  } catch (eMp) { pendId = ""; }
+}
+
 // ------------------------------------------------------------------
 // V2.4 guarded property reads. A poisoned/unreadable record (the
 // cfg_config_json crash class) must degrade to its default — it can
@@ -211,13 +233,20 @@ function buildFjContent(unjoined, verifyNote) {
   text = text + "\n<b>ᴊᴏɪɴ ᴛᴏ ᴄᴏɴᴛɪɴᴜᴇ:</b>\n" + lines.join("\n");
 
   // PRD: channel buttons in two columns, Verify button on a separate row.
+  // V2.8: if this FJ screen was triggered by a unique-link click, embed
+  // the pending file id in the Verify button's callback_data so it
+  // survives the Verify press and reaches /fj_render again after the
+  // re-check. callback_data: "/fj_verify <fileId>" -> /fj_verify reads
+  // it from `params`. Plain /start (no pendId) uses callback_data
+  // "/fj_verify" with no payload, exactly as before.
   var rows = [];
   for (var b = 0; b < buttons.length; b += 2) {
     var row = [buttons[b]];
     if (buttons[b + 1]) { row.push(buttons[b + 1]); }
     rows.push(row);
   }
-  rows.push([{ text: "✅ ᴠᴇʀɪꜰʏ ᴍᴇᴍʙᴇʀꜱʜɪᴘ", callback_data: "/fj_verify" }]);
+  var verifyCb = "/fj_verify" + (pendId ? (" " + pendId) : "");
+  rows.push([{ text: "✅ ᴠᴇʀɪꜰʏ ᴍᴇᴍʙᴇʀꜱʜɪᴘ", callback_data: verifyCb }]);
 
   return { text: text, markup: { inline_keyboard: rows } };
 }
@@ -322,57 +351,25 @@ if (channels.length === 0 || unjoined.length === 0) {
 
   renderWelcome();
 
-  // Pending file delivery (deep link opened before verification).
+  // V2.8: deliver the pending file (the unique-link payload) now that
+  // the user has joined every channel. pendId was read at the top of
+  // this command from (in priority order):
+  //   1. options.pendId  — forwarded through Bot.runCommand from
+  //      /fj_check / fj_checked (sync hops)
+  //   2. Bot.getProp("fs_deliv:<tid>") — bot-level safety-net property
+  //      written by /config at link-click time, using the EXACT same
+  //      Bot.setProp(name, value) / Bot.getProp(name) pattern that
+  //      already works for cfg_fj_channels in this very command.
   //
-  // V2.5 ROOT-CAUSE FIX — the previous read used
-  //   Bot.getProp({ name: "u_pend_deliv", user_telegramid: tid, default_value: null })
-  // for a property that /config wrote as a json-typed Bot.setProp. BB silently
-  // returned undefined for that combination, so pd was always null and
-  // /get_files was NEVER called — the welcome menu showed up, the file did not.
-  //
-  // The TempMailBot-proven pattern: write User.setProperty(...,"string") +
-  // JSON.stringify (see /config), read User.getProperty + JSON.parse here.
-  // The reader is also defensive: it accepts BOTH the new string-JSON form
-  // AND any leftover old json-object record, so users with a stale
-  // u_pend_deliv from before V2.5 still get their file delivered.
-  var pd = null;
-  try {
-    var rawPd = User.getProperty("u_pend_deliv");
-    if (rawPd) {
-      if (typeof rawPd === "object") {
-        // Old json-typed record — accept it as-is.
-        pd = rawPd;
-      } else if (typeof rawPd === "string") {
-        // New string-typed JSON record (V2.5+).
-        if (rawPd !== "") { pd = JSON.parse(rawPd); }
-      }
-    }
-  } catch (ePd) { pd = null; }
-
-  // V2.6 — belt-and-suspenders: if the user-scoped record is missing or
-  // unreadable, fall back to the BOT-level mirror ("fs_deliv:<tid>",
-  // plain string, written by /config at link-click time). Reading a
-  // bot-level property with plain Bot.getProp(name) is the exact read
-  // form this very command already uses for cfg_fj_channels /
-  // cfg_welcome_text — proven to work in this callback chain.
-  if (!pd || !pd.id) {
-    try {
-      var rawMirror = Bot.getProp("fs_deliv:" + tid, "");
-      if (rawMirror) {
-        if (typeof rawMirror === "object") {
-          pd = rawMirror;
-        } else if (typeof rawMirror === "string" && rawMirror !== "") {
-          pd = JSON.parse(rawMirror);
-        }
-      }
-    } catch (eMirror) { pd = null; }
-  }
-
-  if (pd && pd.id) {
-    // Clear BOTH records so a later plain /start never re-delivers.
-    try { User.setProperty("u_pend_deliv", "", "string"); } catch (eClr) {}
-    try { Bot.setProp("fs_deliv:" + tid, ""); } catch (eClr2) {}
-    Bot.runCommand("/get_files", { id: pd.id, dest: chatId });
+  // This replaces the V2.2-V2.6 approach which tried to round-trip the
+  // file id through a user-scoped property (u_pend_deliv) and kept
+  // failing because BB's user-scoped property reads were unreliable
+  // across the getChatMember callback chain.
+  if (pendId) {
+    // Clear the bot-level safety-net property so a later plain /start
+    // can never re-deliver this file.
+    try { Bot.setProp("fs_deliv:" + tid, ""); } catch (eClr) {}
+    Bot.runCommand("/get_files", { id: pendId, dest: chatId });
   }
   return;
 }

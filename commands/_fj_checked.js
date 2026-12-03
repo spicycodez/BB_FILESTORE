@@ -30,6 +30,34 @@ if (!user || !user.telegramid) { return; }
 var tid = user.telegramid;
 
 // ------------------------------------------------------------------
+// V2.8: read the pending file id forwarded by /fj_check through
+// bb_options on the getChatMember call. BB forwards bb_options to the
+// on_result callback of a membership check (confirmed by the
+// MembershipChecker library docs: "options.bb_options: custom data
+// passed to check(data)").
+//
+// If bb_options wasn't forwarded (defensive), fall back to reading the
+// bot-level property fs_deliv:<tid> — the EXACT Bot.getProp(name)
+// pattern this command already uses for cfg_fj_channels above.
+// ------------------------------------------------------------------
+var pendId = "";
+try {
+  if (options && options.bb_options && options.bb_options.pendId) {
+    var pp = String(options.bb_options.pendId).trim();
+    if (pp && /^[A-Za-z0-9_-]{1,64}$/.test(pp)) { pendId = pp.toUpperCase(); }
+  }
+} catch (ePend) { pendId = ""; }
+if (!pendId) {
+  try {
+    var mp = Bot.getProp("fs_deliv:" + tid, "");
+    if (mp) {
+      var mps = String(mp).trim();
+      if (mps && /^[A-Za-z0-9_-]{1,64}$/.test(mps)) { pendId = mps.toUpperCase(); }
+    }
+  } catch (eMp) { pendId = ""; }
+}
+
+// ------------------------------------------------------------------
 // Read this callback's membership result (TempMailBot-proven shape:
 // options.result.status — member / administrator / creator / left / …)
 // ------------------------------------------------------------------
@@ -86,18 +114,22 @@ User.setProperty("u_fj_res", parts.join(","), "string");
 
 if (next < channels.length) {
   // Continue the chain with the next channel.
+  // V2.8: forward pendId via bb_options so the next fj_checked has it.
   User.setProperty("u_fj_idx", String(next), "string");
   Api.getChatMember({
     chat_id: channels[next].id,
     user_id: tid,
     on_result: "fj_checked",
-    on_error: "fj_checked"
+    on_error: "fj_checked",
+    bb_options: { pendId: pendId }
   });
   return;
 }
 
 // ------------------------------------------------------------------
 // All channels checked — render the interface.
+// V2.8: forward pendId to /fj_render so it can deliver the file when
+// the user has joined everything.
 // ------------------------------------------------------------------
 var phase = String(User.getProperty("u_fj_phase") || "start");
-Bot.runCommand("/fj_render", { phase: phase });
+Bot.runCommand("/fj_render", { phase: phase, pendId: pendId });

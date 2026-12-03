@@ -85,9 +85,11 @@ try {
 } catch (eStat) { /* ignore */ }
 
 if (user) {
-  // Delivery complete — clear any pending delivery from the gate flow.
-  // V2.6: clear BOTH the user-scoped record and the bot-level mirror
-  // (written by /config when the link was clicked with the gate on).
+  // Delivery complete — clear the pending-delivery safety-net property
+  // so a later plain /start can never re-deliver this file.
+  // V2.8: the bot-level fs_deliv:<tid> property is the only one still
+  // in use; the user-scoped u_pend_deliv clear is kept as a courtesy
+  // wipe for any stale V2.5-era record.
   try { User.setProperty("u_pend_deliv", "", "string"); } catch (eClr) {}
   try { Bot.setProp("fs_deliv:" + user.telegramid, ""); } catch (eClr2) {}
 }

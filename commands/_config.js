@@ -330,11 +330,12 @@ var o = options || {};
 
 if (!o.tid) { return; } // manual /config — configuration applied, done
 
-// V2.7: clear any stale pending-delivery record left by the V2.5/V2.6
-// gated path. File delivery is now DIRECT (see below) — there is no
-// pending handoff anymore — so a leftover u_pend_deliv / fs_deliv
-// record must NOT fire on a later plain /start and re-deliver an old
-// file. Both records are wiped here, unconditionally, on every /start.
+// V2.8: wipe any stale pending-delivery record from a previous link
+// click BEFORE deciding what to do with this /start. A plain /start
+// (no payload) must never re-deliver an old file. A link click
+// re-sets this property fresh below. Both the user-scoped record
+// (leftover from V2.5) and the bot-level mirror (leftover from V2.6)
+// are wiped here unconditionally.
 try { User.setProperty("u_pend_deliv", "", "string"); } catch (eClrU) {}
 try { Bot.setProp("fs_deliv:" + o.tid, ""); } catch (eClrB) {}
 
@@ -347,30 +348,35 @@ if (payload && payload.toLowerCase() !== "pvt" &&
 
   var fileId = payload.toUpperCase();
 
-  // V2.7 — deliver file links DIRECTLY, exactly like before Force Join
-  // was added. The user explicitly asked for this:
-  //   "use json format only for force join as it perfectly works but
-  //    rest getting files back make as before it was coz it worked before"
+  // V2.8 — Force Join gates file delivery, but the file id travels
+  // through the chain via THREE independent mechanisms so it cannot
+  // get lost the way the V2.2-V2.6 user-scoped property did:
   //
-  // Force Join (cfg_fj_channels, json-typed — untouched) still gates
-  // plain /start (the bot menu) via /fj_check below. But a unique-link
-  // click no longer goes through the gate; it delivers the file
-  // immediately via the SAME direct Bot.runCommand("/get_files") path
-  // that worked before FJ existed. No user-scoped pending-delivery
-  // property, no callback-chain handoff, no fragile round-trip — just
-  // the proven direct call.
+  //   1. Bot.runCommand options (sync hops: /config->/fj_check,
+  //      fj_checked->/fj_render, /fj_verify->/fj_check) — proven by
+  //      `phase` already passing through this exact chain.
+  //   2. bb_options on Api.getChatMember (async hop /fj_check->fj_checked)
+  //      — BB's MembershipChecker library docs confirm bb_options is
+  //      forwarded to the on_result callback of a membership check.
+  //   3. callback_data payload on the Verify button
+  //      ("/fj_verify <fileId>" -> params in /fj_verify) — confirmed
+  //      by BB inline-interaction docs.
+  //   4. BOT-level property fs_deliv:<tid> as a safety net — written
+  //      here with the EXACT Bot.setProp(name, value) pattern that
+  //      already works for cfg_fj_channels / cfg_storage_channel.
+  //      Read with plain Bot.getProp(name) — the same read form
+  //      /fj_render already uses for cfg_fj_channels.
   //
-  // The previous gated approach (V2.2–V2.6) stored the file id in
-  // u_pend_deliv / fs_deliv and tried to read it back from /fj_render
-  // after the getChatMember callback chain. That read never returned
-  // the written value on BB's user-scoped property storage, so /get_files
-  // was never invoked and the file was never delivered. Reverted.
-  Bot.runCommand("/get_files", { id: fileId, dest: o.chat_id });
+  // /fj_render delivers the file via /get_files ONLY when the user
+  // has joined every configured channel. Force Join (cfg_fj_channels,
+  // json-typed — untouched) still works perfectly.
+  try { Bot.setProp("fs_deliv:" + o.tid, fileId); } catch (eSetDeliv) {}
+
+  Bot.runCommand("/fj_check", { phase: "start", pendId: fileId });
   return;
 }
 
-// Plain /start (no payload) — Force Join gate + Main Welcome.
+// Plain /start (no payload) — Force Join gate + Main Welcome only.
 // /fj_check fires the getChatMember chain; /fj_render renders either
 // the Force Join interface (only un-joined channels) or the Main Welcome.
-// V2.3: direct runCommand keeps the user context.
 Bot.runCommand("/fj_check", { phase: "start" });
