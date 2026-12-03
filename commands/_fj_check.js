@@ -97,6 +97,14 @@ if (first >= channels.length) {
 
 User.setProperty("u_fj_idx", String(first), "string");
 
+// V2.9: re-write fs_deliv at depth 1 (right before the async
+// getChatMember) as a belt-and-suspenders freshness guarantee. /start
+// already wrote it at depth 0, but re-writing here ensures the
+// property is committed as close to the async break as possible.
+if (pendId) {
+  try { Bot.setProp("fs_deliv:" + tid, pendId); } catch (eRewrite) {}
+}
+
 // TempMailBot-proven call shape + V2.8 bb_options forwarding the pendId
 // through the async getChatMember hop. fj_checked reads it from
 // options.bb_options.pendId (and falls back to fs_deliv:<tid>).

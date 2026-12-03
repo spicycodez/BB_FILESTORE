@@ -324,59 +324,17 @@ if (readAppliedStamp() !== stamp) {
 }
 
 // ------------------------------------------------------------------
-// Continue the /start flow (only when invoked from the /start stub)
+// V2.9: routing was moved to /start. /config now ONLY applies the
+// configuration (the apply block above) and returns. /start handles
+// the payload routing (link click vs plain /start) and calls /fj_check.
+//
+// This fixes the bug where an already-joined user clicking a unique
+// link did not get the file: previously /config wrote fs_deliv AND
+// called /fj_check at sub-command depth 1/2, making the property
+// write unreliable. Now /start writes fs_deliv at depth 0 and calls
+// /fj_check at depth 1 — matching the working Verify flow's depth.
+//
+// A manual /config (typed by the owner) just re-applies config if the
+// stamp changed, then returns. Nothing else to do here.
 // ------------------------------------------------------------------
-var o = options || {};
-
-if (!o.tid) { return; } // manual /config — configuration applied, done
-
-// V2.8: wipe any stale pending-delivery record from a previous link
-// click BEFORE deciding what to do with this /start. A plain /start
-// (no payload) must never re-deliver an old file. A link click
-// re-sets this property fresh below. Both the user-scoped record
-// (leftover from V2.5) and the bot-level mirror (leftover from V2.6)
-// are wiped here unconditionally.
-try { User.setProperty("u_pend_deliv", "", "string"); } catch (eClrU) {}
-try { Bot.setProp("fs_deliv:" + o.tid, ""); } catch (eClrB) {}
-
-var payload = String(o.payload || "").trim();
-
-// Legacy "pvt" payload and malformed payloads are ignored (PRD: the
-// only entry command is /start; there are no alternative start paths).
-if (payload && payload.toLowerCase() !== "pvt" &&
-    /^[A-Za-z0-9_-]{1,64}$/.test(payload)) {
-
-  var fileId = payload.toUpperCase();
-
-  // V2.8 — Force Join gates file delivery, but the file id travels
-  // through the chain via THREE independent mechanisms so it cannot
-  // get lost the way the V2.2-V2.6 user-scoped property did:
-  //
-  //   1. Bot.runCommand options (sync hops: /config->/fj_check,
-  //      fj_checked->/fj_render, /fj_verify->/fj_check) — proven by
-  //      `phase` already passing through this exact chain.
-  //   2. bb_options on Api.getChatMember (async hop /fj_check->fj_checked)
-  //      — BB's MembershipChecker library docs confirm bb_options is
-  //      forwarded to the on_result callback of a membership check.
-  //   3. callback_data payload on the Verify button
-  //      ("/fj_verify <fileId>" -> params in /fj_verify) — confirmed
-  //      by BB inline-interaction docs.
-  //   4. BOT-level property fs_deliv:<tid> as a safety net — written
-  //      here with the EXACT Bot.setProp(name, value) pattern that
-  //      already works for cfg_fj_channels / cfg_storage_channel.
-  //      Read with plain Bot.getProp(name) — the same read form
-  //      /fj_render already uses for cfg_fj_channels.
-  //
-  // /fj_render delivers the file via /get_files ONLY when the user
-  // has joined every configured channel. Force Join (cfg_fj_channels,
-  // json-typed — untouched) still works perfectly.
-  try { Bot.setProp("fs_deliv:" + o.tid, fileId); } catch (eSetDeliv) {}
-
-  Bot.runCommand("/fj_check", { phase: "start", pendId: fileId });
-  return;
-}
-
-// Plain /start (no payload) — Force Join gate + Main Welcome only.
-// /fj_check fires the getChatMember chain; /fj_render renders either
-// the Force Join interface (only un-joined channels) or the Main Welcome.
-Bot.runCommand("/fj_check", { phase: "start" });
+return;

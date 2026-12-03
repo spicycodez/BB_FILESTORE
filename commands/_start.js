@@ -6,27 +6,34 @@ CMD*/
 
 /**
  * /start — THE single entry command (PRD: no /start pvt, no /pvt, no
- * alternatives). This stub does the context work, then hands over to
- * /config — the single place where ALL configuration lives (see the
- * CONFIG block in commands/_config.js).
+ * alternatives).
+ *
+ * V2.9 — routing moved HERE from /config. This fixes the bug where an
+ * already-joined user clicking a unique link did NOT get the file, but
+ * a not-joined user who joined + pressed Verify DID get it.
+ *
+ * Why it failed before: /config wrote the fs_deliv property AND called
+ * /fj_check — both at sub-command depth 1 and 2 (chained from /start).
+ * The working Verify flow, by contrast, starts at depth 0 (/fj_verify
+ * is a callback → top-level) and calls /fj_check at depth 1. The extra
+ * depth in the link-click path made the fs_deliv property write
+ * unreliable for the already-joined case.
+ *
+ * Now /start writes fs_deliv at depth 0 (top-level) and calls /fj_check
+ * at depth 1 — the SAME depth as the working Verify flow. Both paths
+ * now use the same chain shape.
  *
  * Flow:
  *   1. Reset any pending mode (upload / broadcast …).
  *   2. Register the user in the "fs_users" list (broadcast audience).
- *   3. Capture a deep-link payload (https://t.me/Bot?start=UNIQUE_ID).
- *   4. Bot.runCommand("/config") — /config applies the code
- *      configuration when it changed, then schedules the interface
- *      decision:
- *        - payload + no gate      -> /get_files delivers the file(s)
- *        - payload + gate         -> pending delivery + Force Join check
- *        - no payload             -> fresh membership check:
- *              channels not configured / all joined -> Main Welcome
- *              some channels not joined            -> Force Join screen
- *
- * Why the handover? Bot.runCommand chains a new command execution —
- * by the time /config routes anything, every cfg_* property written
- * from the code configuration is guaranteed to be applied. This keeps
- * the very first /start after a Git Import correct with zero setup.
+ *   3. Capture + validate a deep-link payload.
+ *   4. Bot.runCommand("/config") — applies cfg_* properties if changed.
+ *      /config returns after applying (no routing — routing is here now).
+ *   5. Route:
+ *        - payload valid   -> write fs_deliv:<tid>, /fj_check(pendId)
+ *        - no payload      -> clear fs_deliv:<tid>, /fj_check (no pendId)
+ *      /fj_check -> getChatMember chain -> /fj_render delivers the file
+ *      ONLY when every FJ channel is joined.
  */
 
 if (!user || !chat || chat.chat_type !== "private") { return; }
@@ -54,7 +61,7 @@ try {
 }
 
 // ------------------------------------------------------------------
-// 2. Deep link payload — validated here, routed in /config
+// 2. Deep link payload — validated here
 // ------------------------------------------------------------------
 var payload = String(params || "").trim();
 
@@ -65,10 +72,38 @@ if (payload && !/^[A-Za-z0-9_-]{1,64}$/.test(payload)) {
 }
 
 // ------------------------------------------------------------------
-// 3. Hand over to the config engine (applies code config + routes)
+// 3. Apply code config (cfg_* properties) — /config only does the
+//    apply block now and returns. Routing is handled below.
 // ------------------------------------------------------------------
 Bot.runCommand("/config", {
   tid: user.telegramid,
   chat_id: chat.chatid,
   payload: payload
 });
+
+// ------------------------------------------------------------------
+// 4. Route — V2.9: this is now at depth 0 (top-level), matching the
+//    working Verify flow's depth. fs_deliv is written HERE, not in
+//    /config, so the property is committed at the top level before
+//    /fj_check fires the async getChatMember.
+// ------------------------------------------------------------------
+var tid = user.telegramid;
+
+if (payload && payload.toLowerCase() !== "pvt") {
+  // Link click — store the file id and start the FJ check.
+  // fs_deliv:<tid> is a bot-level plain-string property, written with
+  // the EXACT Bot.setProp(name, value) pattern that already works for
+  // cfg_owner_id / cfg_storage_channel. /fj_render reads it with plain
+  // Bot.getProp(name) as a safety net if the in-flight pendId (carried
+  // via Bot.runCommand options + bb_options) is missing.
+  var fileId = payload.toUpperCase();
+  try { Bot.setProp("fs_deliv:" + tid, fileId); } catch (eSetDeliv) {}
+  Bot.runCommand("/fj_check", { phase: "start", pendId: fileId });
+} else {
+  // Plain /start (no payload) — clear any stale fs_deliv from a previous
+  // link click so a later all-joined /fj_render can't re-deliver an old
+  // file. Also wipe the defunct u_pend_deliv (leftover from V2.5/V2.6).
+  try { Bot.setProp("fs_deliv:" + tid, ""); } catch (eClrDeliv) {}
+  try { User.setProperty("u_pend_deliv", "", "string"); } catch (eClrU) {}
+  Bot.runCommand("/fj_check", { phase: "start" });
+}
