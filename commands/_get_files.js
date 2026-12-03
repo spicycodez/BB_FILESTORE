@@ -85,13 +85,13 @@ try {
 } catch (eStat) { /* ignore */ }
 
 if (user) {
-  // Delivery complete — clear the pending-delivery safety-net property
-  // so a later plain /start can never re-deliver this file.
-  // V2.8: the bot-level fs_deliv:<tid> property is the only one still
-  // in use; the user-scoped u_pend_deliv clear is kept as a courtesy
-  // wipe for any stale V2.5-era record.
-  try { User.setProperty("u_pend_deliv", "", "string"); } catch (eClr) {}
-  try { Bot.setProp("fs_deliv:" + user.telegramid, ""); } catch (eClr2) {}
+  // Delivery complete — clear ALL pending-delivery records so a later
+  // plain /start can never re-deliver this file.
+  // V2.10: u_fj_pend (user-scoped, same pattern as u_fj_phase),
+  // fs_deliv (bot-level), u_pend_deliv (defunct V2.5 leftover).
+  try { User.setProperty("u_fj_pend", "", "string"); } catch (eClr1) {}
+  try { User.setProperty("u_pend_deliv", "", "string"); } catch (eClr2) {}
+  try { Bot.setProp("fs_deliv:" + user.telegramid, ""); } catch (eClr3) {}
 }
 
 // ------------------------------------------------------------------

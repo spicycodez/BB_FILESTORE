@@ -108,10 +108,17 @@ var lines = [
   "• ʟᴀsᴛ_ᴀᴘᴘʟʏ_ᴇʀʀᴏʀ: <code>" + show("cfg_last_apply_error") + "</code>",
   "",
   "<b>ᴘᴇɴᴅɪɴɢ ᴅᴇʟɪᴠᴇʀʏ (ʏᴏᴜ)</b>",
-  "• ᴜ_ᴘᴇɴᴅ_ᴅᴇʟɪᴠ: <code>" + (function () {
+  "• ᴜ_ꜰᴊ_ᴘᴇɴᴅ (ᴠ2.10): <code>" + (function () {
+    try {
+      var v = User.getProperty("u_fj_pend");
+      if (v === undefined || v === null || v === "") { return "(empty — no pending file)"; }
+      return "STRING: " + String(v);
+    } catch (e) { return "(unreadable record)"; }
+  })() + "</code>",
+  "• ᴜ_ᴘᴇɴᴅ_ᴅᴇʟɪᴠ (ᴅᴇꜰᴜɴᴄᴛ): <code>" + (function () {
     try {
       var v = User.getProperty("u_pend_deliv");
-      if (v === undefined || v === null || v === "") { return "(empty — no pending file)"; }
+      if (v === undefined || v === null || v === "") { return "(empty)"; }
       if (typeof v === "object") { return "OLD JSON: " + JSON.stringify(v); }
       return "STRING: " + String(v);
     } catch (e) { return "(unreadable record)"; }

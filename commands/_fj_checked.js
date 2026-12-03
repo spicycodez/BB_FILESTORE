@@ -30,15 +30,14 @@ if (!user || !user.telegramid) { return; }
 var tid = user.telegramid;
 
 // ------------------------------------------------------------------
-// V2.8: read the pending file id forwarded by /fj_check through
-// bb_options on the getChatMember call. BB forwards bb_options to the
-// on_result callback of a membership check (confirmed by the
-// MembershipChecker library docs: "options.bb_options: custom data
-// passed to check(data)").
-//
-// If bb_options wasn't forwarded (defensive), fall back to reading the
-// bot-level property fs_deliv:<tid> — the EXACT Bot.getProp(name)
-// pattern this command already uses for cfg_fj_channels above.
+// V2.10: read the pending file id. Priority:
+//   1. options.bb_options.pendId (forwarded by getChatMember)
+//   2. User.getProperty("u_fj_pend") — the SAME User.setProperty pattern
+//      as u_fj_phase / u_fj_idx / u_fj_res, which are PROVEN to survive
+//      this exact callback chain (FJ check state works).
+//   3. Bot.getProp("fs_deliv:<tid>") — bot-level safety net.
+// The u_fj_pend property is written in /fj_check right before the first
+// getChatMember fires, so it's committed at the same point as u_fj_phase.
 // ------------------------------------------------------------------
 var pendId = "";
 try {
@@ -47,6 +46,12 @@ try {
     if (pp && /^[A-Za-z0-9_-]{1,64}$/.test(pp)) { pendId = pp.toUpperCase(); }
   }
 } catch (ePend) { pendId = ""; }
+if (!pendId) {
+  try {
+    var up = String(User.getProperty("u_fj_pend") || "").trim();
+    if (up && /^[A-Za-z0-9_-]{1,64}$/.test(up)) { pendId = up.toUpperCase(); }
+  } catch (eUp) { pendId = ""; }
+}
 if (!pendId) {
   try {
     var mp = Bot.getProp("fs_deliv:" + tid, "");

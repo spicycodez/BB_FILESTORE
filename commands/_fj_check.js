@@ -74,10 +74,19 @@ if (!channels.length) {
 // Subsequent checks are chained by the "fj_checked" callback command.
 // u_fj_res records one digit per channel:
 //   "1" = joined   "0" = not joined   "2" = check error (shown with ⚠️)
+//
+// V2.10: u_fj_pend stores the pending file id using the EXACT same
+// User.setProperty pattern as u_fj_phase / u_fj_idx / u_fj_res — which
+// are PROVEN to survive the getChatMember callback chain (FJ works).
+// Previous versions tried fs_deliv (bot-level) and bb_options, but
+// those didn't reliably reach /fj_render for the already-joined case.
+// u_fj_pend uses the same mechanism as u_fj_phase: written here in
+// /fj_check, read back in fj_checked and /fj_render via User.getProperty.
 // ------------------------------------------------------------------
 User.setProperty("u_fj_phase", phase, "string");
 User.setProperty("u_fj_idx", "0", "string");
 User.setProperty("u_fj_res", "", "string");
+User.setProperty("u_fj_pend", pendId, "string");
 
 var first = 0;
 // Skip malformed leading entries (defensive — /config already sanitizes).

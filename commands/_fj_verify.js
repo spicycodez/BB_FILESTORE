@@ -37,13 +37,21 @@ if (request && request.id) {
   Api.answerCallbackQuery({ callback_query_id: request.id });
 }
 
-// V2.8: read the pending file id from callback_data params.
+// V2.10: read the pending file id. Priority:
+//   1. params (callback_data: "/fj_verify ABC123" -> params = "ABC123")
+//   2. User.getProperty("u_fj_pend") — same pattern as u_fj_phase
+//   3. Bot.getProp("fs_deliv:<tid>") — bot-level safety net
 var pendId = "";
 try {
   var p = String(params || "").trim();
   if (p && /^[A-Za-z0-9_-]{1,64}$/.test(p)) { pendId = p.toUpperCase(); }
 } catch (eParams) { pendId = ""; }
-// Fallback: bot-level property (safety net — same pattern as cfg_*).
+if (!pendId) {
+  try {
+    var up = String(User.getProperty("u_fj_pend") || "").trim();
+    if (up && /^[A-Za-z0-9_-]{1,64}$/.test(up)) { pendId = up.toUpperCase(); }
+  } catch (eUp) { pendId = ""; }
+}
 if (!pendId) {
   try {
     var mp = Bot.getProp("fs_deliv:" + user.telegramid, "");

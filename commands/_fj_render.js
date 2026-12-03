@@ -34,17 +34,26 @@ var tid      = user.telegramid;
 var phase    = (options && options.phase) ? String(options.phase) : "start";
 var chatId   = (chat && chat.chatid) ? chat.chatid : tid; // private chat id == user id
 
-// V2.8: pending file id (the unique-link payload that triggered this
-// /start). Forwarded through the chain via Bot.runCommand options
-// (sync hops) + bb_options on getChatMember (async hop). Fallback to
-// the bot-level property fs_deliv:<tid> (same Bot.getProp pattern as
-// cfg_fj_channels below) if neither carried it.
+// V2.10: pending file id. Read from (in priority order):
+//   1. options.pendId — forwarded via Bot.runCommand from fj_checked
+//   2. User.getProperty("u_fj_pend") — the SAME User.setProperty pattern
+//      as u_fj_phase / u_fj_res, PROVEN to survive the getChatMember
+//      callback chain (FJ check state works this way).
+//   3. Bot.getProp("fs_deliv:<tid>") — bot-level safety net.
+// The u_fj_pend property is the KEY fix: it uses the exact mechanism
+// that already works for u_fj_phase in this chain.
 var pendId = "";
 if (options && options.pendId) {
   try {
     var pOpt = String(options.pendId).trim();
     if (pOpt && /^[A-Za-z0-9_-]{1,64}$/.test(pOpt)) { pendId = pOpt.toUpperCase(); }
   } catch (eOpt) { pendId = ""; }
+}
+if (!pendId) {
+  try {
+    var up = String(User.getProperty("u_fj_pend") || "").trim();
+    if (up && /^[A-Za-z0-9_-]{1,64}$/.test(up)) { pendId = up.toUpperCase(); }
+  } catch (eUp) { pendId = ""; }
 }
 if (!pendId) {
   try {
@@ -366,9 +375,12 @@ if (channels.length === 0 || unjoined.length === 0) {
   // failing because BB's user-scoped property reads were unreliable
   // across the getChatMember callback chain.
   if (pendId) {
-    // Clear the bot-level safety-net property so a later plain /start
-    // can never re-deliver this file.
-    try { Bot.setProp("fs_deliv:" + tid, ""); } catch (eClr) {}
+    // Clear ALL pending-delivery records so a later plain /start can
+    // never re-deliver this file: u_fj_pend (user-scoped), fs_deliv
+    // (bot-level), u_pend_deliv (defunct, leftover from V2.5/V2.6).
+    try { User.setProperty("u_fj_pend", "", "string"); } catch (eClr1) {}
+    try { User.setProperty("u_pend_deliv", "", "string"); } catch (eClr2) {}
+    try { Bot.setProp("fs_deliv:" + tid, ""); } catch (eClr3) {}
     Bot.runCommand("/get_files", { id: pendId, dest: chatId });
   }
   return;
