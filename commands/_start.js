@@ -98,6 +98,18 @@ if (payload && payload.toLowerCase() !== "pvt") {
   // via Bot.runCommand options + bb_options) is missing.
   var fileId = payload.toUpperCase();
   try { Bot.setProp("fs_deliv:" + tid, fileId); } catch (eSetDeliv) {}
+
+  // V2.11: send a visible confirmation that the link payload was
+  // received. This is both UX feedback AND a diagnostic: if the user
+  // sees this message, /start received the payload. If they DON'T see
+  // it, the link didn't carry the payload (Telegram deep-link issue).
+  Api.sendMessage({
+    chat_id: chat.chatid,
+    text: "🔗 <b>ᴏᴘᴇɴɪɴɢ ꜰɪʟᴇ " + fileId + "…</b>\nᴄʜᴇᴄᴋɪɴɢ ᴍᴇᴍʙᴇʀsʜɪᴘ…",
+    parse_mode: "HTML",
+    on_error: "/sys_ignore"
+  });
+
   Bot.runCommand("/fj_check", { phase: "start", pendId: fileId });
 } else {
   // Plain /start (no payload) — clear any stale fs_deliv from a previous

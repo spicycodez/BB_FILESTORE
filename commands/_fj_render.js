@@ -360,28 +360,32 @@ if (channels.length === 0 || unjoined.length === 0) {
 
   renderWelcome();
 
-  // V2.8: deliver the pending file (the unique-link payload) now that
-  // the user has joined every channel. pendId was read at the top of
-  // this command from (in priority order):
-  //   1. options.pendId  — forwarded through Bot.runCommand from
-  //      /fj_check / fj_checked (sync hops)
-  //   2. Bot.getProp("fs_deliv:<tid>") — bot-level safety-net property
-  //      written by /config at link-click time, using the EXACT same
-  //      Bot.setProp(name, value) / Bot.getProp(name) pattern that
-  //      already works for cfg_fj_channels in this very command.
-  //
-  // This replaces the V2.2-V2.6 approach which tried to round-trip the
-  // file id through a user-scoped property (u_pend_deliv) and kept
-  // failing because BB's user-scoped property reads were unreliable
-  // across the getChatMember callback chain.
+  // V2.10/V2.11: deliver the pending file (the unique-link payload) now
+  // that the user has joined every channel. pendId was read at the top
+  // of this command from (in priority order):
+  //   1. options.pendId — forwarded via Bot.runCommand from fj_checked
+  //   2. User.getProperty("u_fj_pend") — SAME User.setProperty pattern
+  //      as u_fj_phase (PROVEN to survive the getChatMember chain)
+  //   3. Bot.getProp("fs_deliv:<tid>") — bot-level safety net
   if (pendId) {
     // Clear ALL pending-delivery records so a later plain /start can
-    // never re-deliver this file: u_fj_pend (user-scoped), fs_deliv
-    // (bot-level), u_pend_deliv (defunct, leftover from V2.5/V2.6).
+    // never re-deliver this file.
     try { User.setProperty("u_fj_pend", "", "string"); } catch (eClr1) {}
     try { User.setProperty("u_pend_deliv", "", "string"); } catch (eClr2) {}
     try { Bot.setProp("fs_deliv:" + tid, ""); } catch (eClr3) {}
     Bot.runCommand("/get_files", { id: pendId, dest: chatId });
+  } else {
+    // V2.11 DIAGNOSTIC: pendId is empty even though the user reached the
+    // all-joined branch. This should NOT happen if /start received a
+    // payload. If the user sees this message, it means the file id was
+    // lost somewhere in the chain — send /debug to inspect the state.
+    Api.sendMessage({
+      chat_id: chatId,
+      text: "ℹ️ ᴍᴇᴍʙᴇʀsʜɪᴘ ᴠᴇʀɪꜰɪᴇᴅ. ɴᴏ ꜰɪʟᴇ ʟɪɴᴋ ᴡᴀs ᴄʟɪᴄᴋᴇᴅ — " +
+            "sᴇɴᴅ /sᴛᴀʀᴛ ᴛᴏ ᴏᴘᴇɴ ᴛʜᴇ ᴍᴇɴᴜ, ᴏʀ ᴄʟɪᴄᴋ ᴀ sʜᴀʀᴇᴀʙʟᴇ ʟɪɴᴋ " +
+            "ᴛᴏ ɢᴇᴛ ʏᴏᴜʀ ꜰɪʟᴇs.",
+      on_error: "/sys_ignore"
+    });
   }
   return;
 }
