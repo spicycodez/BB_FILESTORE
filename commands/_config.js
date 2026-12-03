@@ -75,10 +75,10 @@ var CONFIG = {
   // duplicates are fine as a starting point.
   // ---------------------------------------------------------------
   FORCE_JOIN_CHANNELS: [
-   // { id: "@SpIcYxNeTwOrK", title: "Channel 1", url: "https://t.me/SpIcYxNeTwOrK" },
-    //{ id: "@SpIcYxNeTwOrK", title: "Channel 2", url: "https://t.me/SpIcYxNeTwOrK" },
-    //{ id: "@SpIcYxNeTwOrK", title: "Channel 3", url: "https://t.me/SpIcYxNeTwOrK" },
-    // { id: "@SpIcYxNeTwOrK", title: "Channel 4", url: "https://t.me/SpIcYxNeTwOrK" }
+    { id: "@SpIcYxNeTwOrK", title: "Channel 1", url: "https://t.me/SpIcYxNeTwOrK" },
+    { id: "@SpIcYxNeTwOrK", title: "Channel 2", url: "https://t.me/SpIcYxNeTwOrK" },
+    { id: "@SpIcYxNeTwOrK", title: "Channel 3", url: "https://t.me/SpIcYxNeTwOrK" },
+    { id: "@SpIcYxNeTwOrK", title: "Channel 4", url: "https://t.me/SpIcYxNeTwOrK" }
   ],
 
   // Force Join interface photo: direct image URL ("https://…/pic.jpg")
