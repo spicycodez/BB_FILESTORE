@@ -70,8 +70,8 @@ function buildMainKb() {
     var row2 = [];
     var ownerUrl   = String(Bot.getProp("cfg_owner_url",   "") || "").trim();
     var supportUrl = String(Bot.getProp("cfg_support_url", "") || "").trim();
-    if (ownerUrl)   { row2.push({ text: "👤 ᴏᴡɴᴇʀ",   url: ownerUrl }); }
-    if (supportUrl) { row2.push({ text: "💬 ꜱᴜᴘᴘᴏʀᴛ", url: supportUrl }); }
+    if (ownerUrl)   { row2.push({ text: "👤 ᴏᴡɴᴇʀ",   url: ownerUrl , style: "primary"}); }
+    if (supportUrl) { row2.push({ text: "💬 ꜱᴜᴘᴘᴏʀᴛ", url: supportUrl , style: "primary"}); }
     var kb = { inline_keyboard: [row1] };
     if (row2.length) { kb.inline_keyboard.push(row2); }
     return kb;
