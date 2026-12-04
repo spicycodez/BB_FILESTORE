@@ -138,8 +138,8 @@ var DEFAULT_WELCOME_TEXT =
 function buildMainKb() {
   try {
     var row1 = [
-      { text: "⬆️ ᴜᴘʟᴏᴀᴅ ꜰɪʟᴇꜱ", callback_data: "/menu_view upload" },
-      { text: "❓ ʜᴇʟᴘ",          callback_data: "/menu_view help" }
+      { text: "⬆️ ᴜᴘʟᴏᴀᴅ ꜰɪʟᴇꜱ", callback_data: "/menu_view upload", style: "primary" },
+      { text: "❓ ʜᴇʟᴘ",          callback_data: "/menu_view help", style: "primary" }
     ];
     var row2 = [];
     var ownerUrl   = String(Bot.getProp("cfg_owner_url",   "") || "").trim();
@@ -152,8 +152,8 @@ function buildMainKb() {
   } catch (e) {
     return { inline_keyboard: [
       [
-        { text: "⬆️ ᴜᴘʟᴏᴀᴅ ꜰɪʟᴇꜱ", callback_data: "/menu_view upload" },
-        { text: "❓ ʜᴇʟᴘ",          callback_data: "/menu_view help" }
+        { text: "⬆️ ᴜᴘʟᴏᴀᴅ ꜰɪʟᴇꜱ", callback_data: "/menu_view upload", style: "primary" },
+        { text: "❓ ʜᴇʟᴘ",          callback_data: "/menu_view help", style: "primary" }
       ]
     ]};
   }
@@ -246,7 +246,7 @@ function buildFjContent(unjoined, verifyNote) {
       url = "https://t.me/" + c.id.substring(1);
     }
     if (url) {
-      buttons.push({ text: "📢 " + title, url: url });
+      buttons.push({ text: "📢 " + title, url: url, style: "primary" });
     }
   }
 
@@ -357,7 +357,7 @@ function deliverPendingFile(fileId, dest) {
       Api.sendMessage({
         chat_id: dest,
         text: "⚙️ ꜱᴛᴏʀᴀɢᴇ ɪꜱ ɴᴏᴛ ᴄᴏɴꜰɪɢᴜʀᴇᴅ ʏᴇᴛ. ᴛʜᴇ ʙᴏᴛ ᴏᴡɴᴇʀ ᴍᴜꜱᴛ " +
-              "ᴄᴏᴍᴘʟᴇᴛᴇ STORAGE_CHANNEL ɪɴ ᴛʜᴇ CONFIG ʙʟᴏᴄᴋ ᴏꜰ commands/_config.js.",
+              "ᴄᴏᴍᴘʟᴇᴛᴇ STORAGE ɪɴ ᴛʜᴇ CONFIG ʙʟᴏᴄᴋ ᴏꜰ commands/_config.js.",
         on_error: "/sys_ignore"
       });
       return;
