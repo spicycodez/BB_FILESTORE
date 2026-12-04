@@ -64,8 +64,8 @@ var DEFAULT_HELP_TEXT =
 function buildMainKb() {
   try {
     var row1 = [
-      { text: "⬆️ ᴜᴘʟᴏᴀᴅ ꜰɪʟᴇꜱ", callback_data: "/menu_view upload" },
-      { text: "❓ ʜᴇʟᴘ",          callback_data: "/menu_view help" }
+      { text: "⬆️ ᴜᴘʟᴏᴀᴅ ꜰɪʟᴇꜱ", callback_data: "/menu_view upload" , style: "primary" },
+      { text: "❓ ʜᴇʟᴘ",          callback_data: "/menu_view help" , style: "primary" }
     ];
     var row2 = [];
     var ownerUrl   = String(Bot.getProp("cfg_owner_url",   "") || "").trim();
@@ -78,14 +78,14 @@ function buildMainKb() {
   } catch (e) {
     return { inline_keyboard: [
       [
-        { text: "⬆️ ᴜᴘʟᴏᴀᴅ ꜰɪʟᴇꜱ", callback_data: "/menu_view upload" },
-        { text: "❓ ʜᴇʟᴘ",          callback_data: "/menu_view help" }
+        { text: "⬆️ ᴜᴘʟᴏᴀᴅ ꜰɪʟᴇꜱ", callback_data: "/menu_view upload", style: "primary" },
+        { text: "❓ ʜᴇʟᴘ",          callback_data: "/menu_view help", style: "primary" }
       ]
     ]};
   }
 }
 var BACK_KB = { inline_keyboard: [
-  [{ text: "🏠 ᴍᴀɪɴ ᴍᴇɴᴜ", callback_data: "/menu_view home" }]
+  [{ text: "🏠 ᴍᴀɪɴ ᴍᴇɴᴜ", callback_data: "/menu_view home" }, style: "primary"]
 ]};
 
 // ------------------------------------------------------------------
