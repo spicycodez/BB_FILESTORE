@@ -42,8 +42,8 @@ Api.sendMessage({
   parse_mode: "HTML",
   reply_markup: { inline_keyboard: [
     [
-      { text: "🚀 ꜱᴇɴᴅ ɴᴏᴡ",  callback_data: "/bcast_run" },
-      { text: "✖️ ᴄᴀɴᴄᴇʟ",    callback_data: "/cancel" }
+      { text: "🚀 ꜱᴇɴᴅ ɴᴏᴡ",  callback_data: "/bcast_run" , style: "primary"},
+      { text: "✖️ ᴄᴀɴᴄᴇʟ",    callback_data: "/cancel" , style: "primary"}
     ]
   ]},
   on_error: "/sys_ignore"
