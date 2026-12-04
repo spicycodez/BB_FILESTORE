@@ -76,8 +76,6 @@ var CONFIG = {
   // ---------------------------------------------------------------
   FORCE_JOIN_CHANNELS: [
     { id: "@SpIcYxNeTwOrK", title: "Channel 1", url: "https://t.me/SpIcYxNeTwOrK"},
-    { id: "@SpIcYxNeTwOrK", title: "Channel 1", url: "https://t.me/SpIcYxNeTwOrK"},
-    { id: "@SpIcYxNeTwOrK", title: "Channel 1", url: "https://t.me/SpIcYxNeTwOrK"},
     { id: "@SpIcYxNeTwOrK", title: "Channel 1", url: "https://t.me/SpIcYxNeTwOrK"}
 ],
 
