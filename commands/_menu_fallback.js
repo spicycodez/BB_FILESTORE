@@ -56,34 +56,27 @@ var BACK_KB = { inline_keyboard: [
 Bot.setProp({ name: "u_menu_msg", value: null, type: "json", user_telegramid: tid });
 
 if (section === "home" || section === "owner" || section === "support") {
-  // Full welcome (photo if configured), freshly tracked. owner/support
-  // are URL buttons now, so any leftover fallback goes to the home path.
-  var photo = Bot.getProp("cfg_welcome_photo", "");
+  // Full welcome, freshly tracked. owner/support are URL buttons now,
+  // so any leftover fallback goes to the home path.
+  //
+  // V2.15: always send TEXT-ONLY here. This is already a FALLBACK (the
+  // menu edit failed), and sending a photo here with on_error:
+  // "/sys_ignore" would silently drop the whole message if the photo
+  // URL is broken. Text-only is reliable and the user still gets the
+  // menu + buttons. The photo is retried on the next /start via
+  // renderWelcome().
   var text  = Bot.getProp("cfg_welcome_text",
     "👋 <b>ᴡᴇʟᴄᴏᴍᴇ ᴛᴏ ꜰɪʟᴇ ᴠᴀᴜʟᴛ!</b>\n\nꜱᴇɴᴅ ᴍᴇ ᴀɴʏ ꜰɪʟᴇ ᴛᴏ ꜱᴛᴏʀᴇ ɪᴛ ᴀɴᴅ ɢᴇᴛ ᴀ ꜱʜᴀʀᴇᴀʙʟᴇ ʟɪɴᴋ.");
-  if (photo) {
-    Api.sendPhoto({
-      chat_id: dest,
-      photo: photo,
-      caption: text,
-      parse_mode: "HTML",
-      reply_markup: buildMainKb(),
-      on_result: "/sys_track",
-      on_error: "/sys_ignore",
-      bb_options: { kind: "menu", mkind: "photo", tid: tid }
-    });
-  } else {
-    Api.sendMessage({
-      chat_id: dest,
-      text: text,
-      parse_mode: "HTML",
-      disable_web_page_preview: true,
-      reply_markup: buildMainKb(),
-      on_result: "/sys_track",
-      on_error: "/sys_ignore",
-      bb_options: { kind: "menu", mkind: "text", tid: tid }
-    });
-  }
+  Api.sendMessage({
+    chat_id: dest,
+    text: text,
+    parse_mode: "HTML",
+    disable_web_page_preview: true,
+    reply_markup: buildMainKb(),
+    on_result: "/sys_track",
+    on_error: "/sys_ignore",
+    bb_options: { kind: "menu", mkind: "text", tid: tid }
+  });
   return;
 }
 

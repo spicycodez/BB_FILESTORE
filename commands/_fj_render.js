@@ -89,6 +89,15 @@ try {
   if (Array.isArray(rawChannels)) { channels = rawChannels; }
 } catch (eChans) { channels = []; } // unreadable record = no gate
 
+// V2.15: check the skip-photo flag. Set by fj_photo_fb when a previous
+// sendPhoto failed (bad URL / not an image / Telegram can't fetch).
+// When set, renderWelcome and sendFjMessage send TEXT-ONLY so the user
+// always sees the message + buttons even if the photo URL is broken.
+var skipPhoto = false;
+try {
+  skipPhoto = String(User.getProperty("u_skip_photo") || "") === "1";
+} catch (eSkip) { skipPhoto = false; }
+
 // ------------------------------------------------------------------
 // Unicode small caps — the bot-wide text style. Applied at runtime to
 // dynamic labels (Force Join channel titles) so custom CONFIG values
@@ -188,7 +197,8 @@ function renderWelcome() {
     Bot.setProp({ name: "u_menu_msg", value: "", user_telegramid: tid });
   }
 
-  var photo = safeGet("cfg_welcome_photo", "");
+  // V2.15: if skipPhoto is set (a previous sendPhoto failed), force text-only.
+  var photo = skipPhoto ? "" : safeGet("cfg_welcome_photo", "");
   var text  = safeGet("cfg_welcome_text", DEFAULT_WELCOME_TEXT);
   var MAIN_KB = buildMainKb();
 
@@ -204,7 +214,9 @@ function renderWelcome() {
       parse_mode: "HTML",
       reply_markup: MAIN_KB,
       on_result: "fj_track",
-      on_error: "/sys_ignore"
+      // V2.15: on failure, fall back to text-only via fj_photo_fb
+      // (previously "/sys_ignore" which silently dropped the whole message)
+      on_error: "fj_photo_fb"
     });
   } else {
     Api.sendMessage({
@@ -255,13 +267,14 @@ function buildFjContent(unjoined, verifyNote) {
     rows.push(row);
   }
   var verifyCb = "/fj_verify" + (pendId ? (" " + pendId) : "");
-  rows.push([{ text: "✅ ᴠᴇʀɪꜰʏ ᴍᴇᴍʙᴇʀꜱʜɪᴘ", callback_data: verifyCb }]);
+  rows.push([{ text: "✅ ᴠᴇʀɪꜰʏ ᴍᴇᴍʙᴇʀꜱʜɪᴘ", callback_data: verifyCb , style: "success" }]);
 
   return { text: text, markup: { inline_keyboard: rows } };
 }
 
 function sendFjMessage(content) {
-  var photo = safeGet("cfg_fj_photo", "");
+  // V2.15: if skipPhoto is set (a previous sendPhoto failed), force text-only.
+  var photo = skipPhoto ? "" : safeGet("cfg_fj_photo", "");
 
   // Track the sent Force Join message via "fj_track" (no bb_options).
   User.setProperty("u_track_kind",
@@ -275,7 +288,8 @@ function sendFjMessage(content) {
       parse_mode: "HTML",
       reply_markup: content.markup,
       on_result: "fj_track",
-      on_error: "/sys_ignore"
+      // V2.15: on failure, fall back to text-only via fj_photo_fb
+      on_error: "fj_photo_fb"
     });
   } else {
     Api.sendMessage({
@@ -311,6 +325,102 @@ function editFjMessage(content) {
       disable_web_page_preview: true,
       reply_markup: content.markup,
       on_error: "fj_new"
+    });
+  }
+}
+
+// ------------------------------------------------------------------
+// V2.13 FIX — deliver the pending file INLINE.
+//
+// V2.12 scheduled /get_files with Bot.run(run_after) to escape the
+// Bots.Business sub-command limit, but the file still never arrived:
+// the welcome menu (sent by renderWelcome in THIS command) appeared,
+// while /get_files never delivered and never reported (no "link not
+// found", no /send_fail). The extra hop itself is what keeps getting
+// dropped — either the scheduled run never fired or its options never
+// reached the command.
+//
+// /fj_render already runs — it sends the menu — so the delivery is done
+// here directly, with the same two Api calls /get_files uses: read the
+// fs_idx:<id> index record, then copyMessage every stored message into
+// the user's chat. No extra command, no scheduler, nothing to drop.
+//
+// Any failure is now visible instead of silent:
+//   • missing index record -> "link not found"
+//   • copyMessage failure -> /send_fail (friendly message)
+//   • unexpected error     -> message with the real error text
+// ------------------------------------------------------------------
+function deliverPendingFile(fileId, dest) {
+  try {
+    var storage = String(safeGet("cfg_storage_channel", "") || "").trim();
+    if (!storage) {
+      Api.sendMessage({
+        chat_id: dest,
+        text: "⚙️ ꜱᴛᴏʀᴀɢᴇ ɪꜱ ɴᴏᴛ ᴄᴏɴꜰɪɢᴜʀᴇᴅ ʏᴇᴛ. ᴛʜᴇ ʙᴏᴛ ᴏᴡɴᴇʀ ᴍᴜꜱᴛ " +
+              "ᴄᴏᴍᴘʟᴇᴛᴇ STORAGE_CHANNEL ɪɴ ᴛʜᴇ CONFIG ʙʟᴏᴄᴋ ᴏꜰ commands/_config.js.",
+        on_error: "/sys_ignore"
+      });
+      return;
+    }
+
+    var rec = safeGet("fs_idx:" + fileId, null);
+    if (!rec || !Array.isArray(rec.m) || !rec.m.length) {
+      Api.sendMessage({
+        chat_id: dest,
+        text: "🔗 <b>ʟɪɴᴋ ɴᴏᴛ ꜰᴏᴜɴᴅ.</b>\n\nᴛʜɪꜱ ꜰɪʟᴇ ʟɪɴᴋ (<code>" +
+              fileId + "</code>) ɪꜱ ɪɴᴠᴀʟɪᴅ, ᴇxᴘɪʀᴇᴅ, ᴏʀ ᴡᴀꜱ ʀᴇᴍᴏᴠᴇᴅ ʙʏ ᴛʜᴇ ᴏᴡɴᴇʀ.",
+        parse_mode: "HTML",
+        on_error: "/sys_ignore"
+      });
+      return;
+    }
+
+    // Stats + bookkeeping (best effort, never blocks delivery).
+    rec.dl = (rec.dl || 0) + 1;
+    try {
+      Bot.setProp({ name: "fs_idx:" + fileId, value: rec, type: "json", list: "fs_index" });
+    } catch (eIdx) { /* index update is best effort */ }
+    try {
+      var dl = Bot.getProp("fs_dl", { n: 0 });
+      dl.n = (dl.n || 0) + 1;
+      Bot.setProp("fs_dl", dl, "json");
+    } catch (eStat) { /* stats are best effort */ }
+
+    if (rec.t === "batch") {
+      var total = Math.min(rec.m.length, 100); // safety cap
+      Api.sendMessage({
+        chat_id: dest,
+        text: "📦 <b>ʙᴀᴛᴄʜ ᴏꜰ " + rec.n + " ꜰɪʟᴇ(ꜱ)</b>\n" +
+              "🆔 ɪᴅ: <code>" + fileId + "</code>\n" +
+              "⬇️ ᴅᴇʟɪᴠᴇʀɪɴɢ ɪɴ ᴛʜᴇ ᴏʀɪɢɪɴᴀʟ ᴏʀᴅᴇʀ…",
+        parse_mode: "HTML",
+        on_error: "/sys_ignore"
+      });
+      for (var i = 0; i < total; i++) {
+        Api.copyMessage({
+          chat_id: dest,
+          from_chat_id: storage,
+          message_id: rec.m[i],
+          on_error: "/send_fail",
+          bb_options: { dest: dest, what: "ꜰɪʟᴇ " + (i + 1) + "/" + rec.n }
+        });
+      }
+    } else {
+      Api.copyMessage({
+        chat_id: dest,
+        from_chat_id: storage,
+        message_id: rec.m[0],
+        on_error: "/send_fail",
+        bb_options: { dest: dest, what: "ᴛʜᴇ ꜰɪʟᴇ" }
+      });
+    }
+  } catch (eDeliver) {
+    Api.sendMessage({
+      chat_id: dest,
+      text: "⚠️ ꜰɪʟᴇ ᴅᴇʟɪᴠᴇʀʏ ꜰᴀɪʟᴇᴅ: <code>" +
+            String((eDeliver && eDeliver.message) ? eDeliver.message : eDeliver) + "</code>",
+      parse_mode: "HTML",
+      on_error: "/sys_ignore"
     });
   }
 }
@@ -373,19 +483,14 @@ if (channels.length === 0 || unjoined.length === 0) {
     try { User.setProperty("u_fj_pend", "", "string"); } catch (eClr1) {}
     try { User.setProperty("u_pend_deliv", "", "string"); } catch (eClr2) {}
     try { Bot.setProp("fs_deliv:" + tid, ""); } catch (eClr3) {}
-    Bot.runCommand("/get_files", { id: pendId, dest: chatId });
+
+    // V2.13: deliver the pending file INLINE — see deliverPendingFile
+    // above. renderWelcome() has already sent the menu in this same
+    // execution, so nothing can drop the delivery hop anymore.
+    deliverPendingFile(pendId, chatId);
   } else {
-    // V2.11 DIAGNOSTIC: pendId is empty even though the user reached the
-    // all-joined branch. This should NOT happen if /start received a
-    // payload. If the user sees this message, it means the file id was
-    // lost somewhere in the chain — send /debug to inspect the state.
-    Api.sendMessage({
-      chat_id: chatId,
-      text: "ℹ️ ᴍᴇᴍʙᴇʀsʜɪᴘ ᴠᴇʀɪꜰɪᴇᴅ. ɴᴏ ꜰɪʟᴇ ʟɪɴᴋ ᴡᴀs ᴄʟɪᴄᴋᴇᴅ — " +
-            "sᴇɴᴅ /sᴛᴀʀᴛ ᴛᴏ ᴏᴘᴇɴ ᴛʜᴇ ᴍᴇɴᴜ, ᴏʀ ᴄʟɪᴄᴋ ᴀ sʜᴀʀᴇᴀʙʟᴇ ʟɪɴᴋ " +
-            "ᴛᴏ ɢᴇᴛ ʏᴏᴜʀ ꜰɪʟᴇs.",
-      on_error: "/sys_ignore"
-    });
+    // Plain /start (no share-link payload): the Main Welcome sent by
+    // renderWelcome above is the whole response. No extra message.
   }
   return;
 }

@@ -84,11 +84,11 @@ var CONFIG = {
 
   // Force Join message (HTML). The remaining-channel list is appended
   // automatically. "" = built-in default.
-  FJ_TEXT: "ᴊᴏɪɴ ɢʀᴏᴜᴘꜱ",
+  FJ_TEXT: "🔐 <b>ᴍᴇᴍʙᴇʀꜱʜɪᴘ ʀᴇǫᴜɪʀᴇᴅ</b> ✨\n\nᴘʟᴇᴀꜱᴇ ᴊᴏɪɴ ᴏᴜʀ ᴏꜰꜰɪᴄɪᴀʟ ᴄʜᴀɴɴᴇʟ(ꜱ) ʙᴇʟᴏᴡ ᴛᴏ ᴜɴʟᴏᴄᴋ <b>ғɪʟᴇᴠᴀᴜʟᴛ ᴘʀᴇᴍɪᴜᴍ</b>. 💎\n\nᴀꜰᴛᴇʀ ᴊᴏɪɴɪɴɢ, ᴛᴀᴘ <b>ᴠᴇʀɪꜰʏ</b> ᴛᴏ ᴀᴄᴄᴇꜱꜱ ʏᴏᴜʀ ꜰɪʟᴇꜱ ɪɴꜱᴛᴀɴᴛʟʏ. ⚡\n\n✨ <b>ᴊᴏɪɴ ᴏɴᴄᴇ. ᴜɴʟɪᴍɪᴛᴇᴅ ᴀᴄᴄᴇꜱꜱ.</b>",
 
   // Verification success message — sent as a SEPARATE message when the
   // user has joined everything and presses Verify. "" = built-in default.
-  VERIFIED_TEXT: "ᴠᴇʀɪꜰɪᴇᴅ",
+  VERIFIED_TEXT: "ᴠᴇʀɪꜰɪᴇᴅ ✅",
 
   // ---------------------------------------------------------------
   // OPTIONAL — Main Welcome interface (shown after the gate passes).
@@ -99,13 +99,13 @@ var CONFIG = {
 
   // Welcome message (HTML, caption if a photo is set — keep it under
   // 1000 characters when a photo is used). "" = built-in default.
-  WELCOME_TEXT: "ʜᴇʏᴀᴀ ɪ ᴀᴍ ꜱᴛᴏʀɪɴɢ ʙᴏᴛ",
+  WELCOME_TEXT: "🗄️ <b>ᴡᴇʟᴄᴏᴍᴇ ᴛᴏ ᴘᴠᴛ ᴠᴀᴜʟᴛ ᴘʀᴇᴍɪᴜᴍ</b> ✨\n\n<i>ʏᴏᴜʀ ᴘʀɪᴠᴀᴛᴇ ᴅɪɢɪᴛᴀʟ ᴠᴀᴜʟᴛ — ᴜɴʟɪᴍɪᴛᴇᴅ, ᴇɴᴄʀʏᴘᴛᴇᴅ & ᴇғғᴏʀᴛʟᴇss.</i> 🔐\n\n📤 <b>sᴇᴀᴍʟᴇss sᴛᴏʀᴀɢᴇ</b>\nᴜᴘʟᴏᴀᴅ sɪɴɢʟᴇ ᴏʀ ᴍᴜʟᴛɪᴘʟᴇ ғɪʟᴇs ᴀɴᴅ ɢᴇɴᴇʀᴀᴛᴇ ᴀɴ ɪɴsᴛᴀɴᴛ ᴜɴɪǫᴜᴇ ʟɪɴᴋ. 🔗\n\n💎 <b>ᴜɴʟɪᴍɪᴛᴇᴅ ᴄᴀᴘᴀᴄɪᴛʏ. ᴢᴇʀᴏ ʟɪᴍɪᴛs.</b>\nᴊᴜsᴛ sᴇɴᴅ, sᴀᴠᴇ & sʜᴀʀᴇ ɪɴ sᴛʏʟᴇ. ⚡\n\n✨ <b>ʏᴏᴜʀ ғɪʟᴇs. ʏᴏᴜʀ ʟɪɴᴋs. ʏᴏᴜʀ ᴘʀɪᴠᴀᴄʏ.</b>",
 
   // "Upload Files" screen text (HTML). "" = built-in default.
-  UPLOAD_TEXT: "ꜱᴇɴᴛ ꜰɪʟᴇꜱ",
+  UPLOAD_TEXT: "sᴇɴᴅ ꜰɪʟᴇꜱ",
 
   // "Help" screen text (HTML). "" = built-in default.
-  HELP_TEXT: "ᴛʜɪꜱ ɪꜱ ʜᴇʟᴘ",
+  HELP_TEXT: "💎 <b>ʜᴇʟᴘ — ʜᴏᴡ ᴘᴠᴛᴠᴀᴜʟᴛ ᴘʀᴇᴍɪᴜᴍ ᴡᴏʀᴋꜱ</b> ✨\n\n<i>ᴇғғᴏʀᴛʟᴇss ᴄʟᴏᴜᴅ sᴛᴏʀᴀɢᴇ & ɪɴsᴛᴀɴᴛ ꜱʜᴀʀɪɴɢ ᴀᴛ ʏᴏᴜʀ ғɪɴɢᴇʀᴛɪᴘs.</i> 🔐\n\n📤 <b>ꜱᴇᴀᴍʟᴇꜱꜱ ᴜᴘʟᴏᴀᴅ</b>\nꜱᴇɴᴅ ᴀɴʏ ꜰɪʟᴇ — ᴏʀ ᴅʀᴏᴘ ᴍᴜʟᴛɪᴘʟᴇ ꜰɪʟᴇꜱ ᴛᴏɢᴇᴛʜᴇʀ ᴀꜱ ᴀɴ ᴀʟʙᴜᴍ ᴛᴏ ɢᴇɴᴇʀᴀᴛᴇ ᴀ ꜱɪɴɢʟᴇ ᴍᴀꜱᴛᴇʀ ʟɪɴᴋ ꜰᴏʀ ᴛʜᴇ ᴇɴᴛɪʀᴇ ʙᴀᴛᴄʜ. ⚡\n\n🔗 <b>ɪɴꜱᴛᴀɴᴛ ꜱʜᴀʀɪɴɢ</b>\nᴇᴠᴇʀʏ ᴜᴘʟᴏᴀᴅ ʀᴇᴄᴇɪᴠᴇꜱ ᴀɴ ᴇxᴄʟᴜꜱɪᴠᴇ, ᴜɴɪǫᴜᴇ ʟɪɴᴋ. ᴀɴʏᴏɴᴇ ᴡʜᴏ ᴏᴘᴇɴꜱ ɪᴛ ɢᴇᴛꜱ ᴛʜᴇ ᴏʀɪɢɪɴᴀʟ, ᴜɴᴄᴏᴍᴘʀᴇꜱꜱᴇᴅ ꜰɪʟᴇꜱ — ᴡɪᴛʜ ᴀʟʙᴜᴍꜱ ᴅᴇʟɪᴠᴇʀᴇᴅ ɪɴ ᴛʜᴇɪʀ ᴇxᴀᴄᴛ ᴏʀɪɢɪɴᴀʟ ᴏʀᴅᴇʀ. 🚀\n\n✨ <b>ᴜɴʟɪᴍɪᴛᴇᴅ. ᴏʀɪɢɪɴᴀʟ ǫᴜᴀʟɪᴛʏ. ᴢᴇʀᴏ ʜᴀꜱꜱʟᴇ.</b>",
 
   // ---------------------------------------------------------------
   // V2 NEW — Owner & Support are DIRECT URL buttons on the /start menu.
@@ -122,7 +122,7 @@ var CONFIG = {
 
   // true  (default): media sent without pressing ⬆️ Upload Files is
   //                  stored anyway.  false: only after Upload Files.
-  AUTO_STORE: true,
+  AUTO_STORE: false,
 
   // true  (default): file links require the Force Join pass first —
   //                  the file is delivered automatically after Verify.

@@ -1,16 +1,16 @@
 /*CMD
 command: /version
-help: Print the deployed bot version — use to verify V2.11 was imported
+help: Print the deployed bot version — use to verify V2.15 was imported
 need_reply: false
 CMD*/
 
 /**
  * /version — simplest possible diagnostic. Sends one short message with
  * the deployed version string. Use this RIGHT AFTER a Git Import to
- * confirm V2.11 actually reached the bot:
+ * confirm V2.15 actually reached the bot:
  *
- *   • If you see "ᴠ2.11 — ʙʙ_ꜰɪʟᴇꜱᴛᴏʀᴇᴠ2"  →  V2.11 is deployed.
- *   • If you see nothing, an old error, or a V2.4-V2.10 reply     →  V2.11
+ *   • If you see "ᴠ2.15 — ʙʙ_ꜰɪʟᴇꜱᴛᴏʀᴇᴠ2"  →  V2.15 is deployed.
+ *   • If you see nothing, an old error, or a V2.4-V2.14 reply     →  V2.15
  *     is NOT deployed; redo Tools → Git Sync → Import from Git.
  *
  * This command makes NO Api calls, reads NO properties, and has NO
@@ -19,4 +19,4 @@ CMD*/
  * not a code bug.
  */
 
-Bot.sendMessage("ᴠ2.11 — ʙʙ_ꜰɪʟᴇꜱᴛᴏʀᴇᴠ2");
+Bot.sendMessage("ᴠ2.15 — ʙʙ_ꜰɪʟᴇꜱᴛᴏʀᴇᴠ2");

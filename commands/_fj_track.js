@@ -48,3 +48,10 @@ Bot.setProp({
 
 // One-shot flag — clear it so a later untracked send cannot mis-file.
 User.setProperty("u_track_kind", "", "string");
+
+// V2.15: clear the skip-photo flag after a successful send (photo OR
+// text). This means the NEXT render will try the photo again — if the
+// URL was temporarily unavailable, it gets another chance. If the URL
+// is permanently broken, fj_photo_fb will set the flag again and the
+// text-only fallback kicks in.
+try { User.setProperty("u_skip_photo", "", "string"); } catch (eSkip) {}
