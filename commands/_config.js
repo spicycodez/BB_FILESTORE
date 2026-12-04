@@ -53,11 +53,11 @@ var CONFIG = {
   // Private storage channel where uploaded files are copied.
   // The BOT must be an ADMIN (post messages) in this channel!
   // Public channel:  "@channelusername"   Private: "-1001234567890"
-  STORAGE_CHANNEL: "-1005945434703",
+  STORAGE_CHANNEL: "",
 
   // Your bot's username WITHOUT @ (from @BotFather).
   // Used to build shareable links: https://t.me/ThisBot?start=ID
-  BOT_USERNAME: "BOT_BUSINESS_DEMO_BOT",
+  BOT_USERNAME: "",
 
   // ---------------------------------------------------------------
   // OPTIONAL — Force Join gate shown by /start until the user has
