@@ -74,9 +74,13 @@ var CONFIG = {
   // channel/group. The bot will verify membership for every entry, so
   // duplicates are fine as a starting point.
   // ---------------------------------------------------------------
-  FORCE_JOIN_CHANNELS: [
+  FORCE_JOIN_CHANNELS: [[
     { id: "@SpIcYxNeTwOrK", title: "Channel 1", url: "https://t.me/SpIcYxNeTwOrK"},
-    { id: "@SpIcYxNeTwOrK", title: "Channel 1", url: "https://t.me/SpIcYxNeTwOrK"}
+    { id: "@SpIcYxNeTwOrK", title: "Channel 1", url: "https://t.me/SpIcYxNeTwOrK"}],
+    [
+    { id: "@SpIcYxNeTwOrK", title: "Channel 1", url: "https://t.me/SpIcYxNeTwOrK"},
+    { id: "@SpIcYxNeTwOrK", title: "Channel 1", url: "https://t.me/SpIcYxNeTwOrK"}]
+                        
   ],
 
   // Force Join interface photo: direct image URL ("https://…/pic.jpg")
