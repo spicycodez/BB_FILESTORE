@@ -48,7 +48,7 @@ var CONFIG = {
   // Your Telegram numeric ID (NOT your @username).
   // Message @userinfobot to see it. This ID owns the bot: only it can
   // use /broadcast. Example: 123456789
-  OWNER_ID: 7581938684,
+  OWNER_ID: ,
 
   // Private storage channel where uploaded files are copied.
   // The BOT must be an ADMIN (post messages) in this channel!
@@ -76,12 +76,12 @@ var CONFIG = {
   // ---------------------------------------------------------------
   FORCE_JOIN_CHANNELS: [
     { id: "@SpIcYxNeTwOrK", title: "Channel 1", url: "https://t.me/SpIcYxNeTwOrK"},
-    { id: "@SpIcYxNeTwOrK", title: "Channel 1", url: "https://t.me/SpIcYxNeTwOrK"}
+    { id: "@SpicyxBots", title: "Channel 2", url: "https://t.me/SpIcYxBots"}
 ],
 
   // Force Join interface photo: direct image URL ("https://…/pic.jpg")
   // or a Telegram file_id. Leave "" for no photo.
-  FJ_PHOTO: "",
+  FJ_PHOTO: "https://yukiapi.site/file/8JQPKQOB",
 
   // Force Join message (HTML). The remaining-channel list is appended
   // automatically. "" = built-in default.
@@ -96,7 +96,7 @@ var CONFIG = {
   // ---------------------------------------------------------------
 
   // Welcome photo: image URL or Telegram file_id. "" = no photo.
-  WELCOME_PHOTO: "",
+  WELCOME_PHOTO: "https://yukiapi.site/file/vECq3E12",
 
   // Welcome message (HTML, caption if a photo is set — keep it under
   // 1000 characters when a photo is used). "" = built-in default.
@@ -123,7 +123,7 @@ var CONFIG = {
 
   // true  (default): media sent without pressing ⬆️ Upload Files is
   //                  stored anyway.  false: only after Upload Files.
-  AUTO_STORE: false,
+  AUTO_STORE: true,
 
   // true  (default): file links require the Force Join pass first —
   //                  the file is delivered automatically after Verify.
